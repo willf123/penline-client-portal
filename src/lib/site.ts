@@ -8,5 +8,9 @@ export const site = {
     "The client portal for ordering, tracking and approving professionally written content — blog posts, SEO articles, landing pages and more.",
   supportEmail: "support@example.com",
   author: "William Fiore",
+  /** Public source repo, shown on the landing page once set (e.g. "https://github.com/<you>/<repo>"). */
+  repoUrl: "",
+  /** Absolute production URL, used for metadata, sitemap and OG tags. */
+  url: process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
   year: 2026,
 } as const;

@@ -76,6 +76,10 @@ export async function loadSampleDataAction() {
   return run(z.object({}), {}, () => data.loadSampleData(), staff);
 }
 
+export async function resetDemoAction() {
+  return run(z.object({}), {}, () => data.resetDemo(), staff);
+}
+
 export async function removeSampleDataAction() {
   return run(z.object({}), {}, () => data.removeSampleData(), staff);
 }

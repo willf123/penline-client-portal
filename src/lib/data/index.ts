@@ -12,4 +12,5 @@ export * from "./mutations";
 export * from "./admin";
 export { afterSignIn, createWorkspace, acceptPendingInvites } from "./account";
 export { loadSampleData, removeSampleData } from "./demo";
+export { DEMO, isDemoEmail, demoLoginToken, resetDemo, type DemoRole } from "./demo-accounts";
 export { toExcerpt } from "./text";

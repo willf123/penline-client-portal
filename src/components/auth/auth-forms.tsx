@@ -87,6 +87,7 @@ function FormError({ message }: { message: string | null }) {
 const LINK_ERRORS: Record<string, string> = {
   link: "That link is invalid or has expired. Sign in or request a new one.",
   oauth: "Google sign-in didn’t complete. Please try again.",
+  demo: "The demo couldn’t start just now. Please try again in a moment.",
 };
 
 function PasswordInput({ id, invalid, autoComplete, ...rest }: React.InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) {

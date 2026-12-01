@@ -774,10 +774,13 @@ export type Database = {
     Functions: {
       can_view_order: { Args: { p_order: string }; Returns: boolean }
       is_assigned_to_my_orders: { Args: { p_staff: string }; Returns: boolean }
+      is_demo_user: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_org_member: { Args: { p_org: string }; Returns: boolean }
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean }
       next_invoice_number: { Args: Record<PropertyKey, never>; Returns: string }
       shares_org_with: { Args: { p_user: string }; Returns: boolean }
+      staff_can_see_org: { Args: { p_org: string }; Returns: boolean }
+      staff_can_see_profile: { Args: { p_user: string }; Returns: boolean }
     }
     Enums: {
       order_status:

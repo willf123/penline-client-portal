@@ -46,8 +46,8 @@ export async function proxy(request: NextRequest) {
   if (!signedIn && path.startsWith("/api/")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!signedIn && (path === "/" || matches(path, PROTECTED))) {
-    return redirect("/sign-in", path === "/" ? undefined : { next: path + request.nextUrl.search });
+  if (!signedIn && matches(path, PROTECTED)) {
+    return redirect("/sign-in", { next: path + request.nextUrl.search });
   }
   if (signedIn && matches(path, GUEST_ONLY)) {
     return redirect("/dashboard");

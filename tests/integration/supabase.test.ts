@@ -201,6 +201,28 @@ describe("tenant isolation (data layer)", () => {
   });
 });
 
+describe("public demo admin isolation", () => {
+  it("the demo admin is staff but sees only sample data", async () => {
+    // Sign in as the demo admin the same way the landing page does: a server-minted one-time token.
+    const { demoLoginToken } = await import("@/lib/data/demo-accounts");
+    const token = await demoLoginToken("admin");
+    const demo = createSb<Database>(URL_, PUB, opts);
+    const { error } = await demo.auth.verifyOtp({ token_hash: token, type: "magiclink" });
+    expect(error).toBeNull();
+
+    // Real (non-sample) workspaces, their orders, real staff and real people stay invisible.
+    expect((await demo.from("organizations").select("id").in("id", orgIds)).data).toEqual([]);
+    expect((await demo.from("orders").select("id").in("id", [orderA, orderB])).data).toEqual([]);
+    expect((await demo.from("staff_members").select("id").eq("email", users.S.email)).data).toEqual([]);
+    expect((await demo.from("profiles").select("id").in("id", [users.A.id!, users.B.id!, users.S.id!])).data).toEqual([]);
+
+    // ...but it can see the sample workspaces.
+    const sample = await demo.from("organizations").select("is_demo").limit(50);
+    expect((sample.data ?? []).length).toBeGreaterThan(0);
+    expect((sample.data ?? []).every((o) => o.is_demo)).toBe(true);
+  });
+});
+
 describe("public API with the browser key (direct access)", () => {
   it("anonymous users read nothing", async () => {
     const anon = createSb<Database>(URL_, PUB, opts);

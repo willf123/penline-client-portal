@@ -4,6 +4,7 @@ import { estimateDueDate, quote } from "../pricing";
 import type { BrandProfile, Order, OrderStatus, Role } from "../types";
 import type { OrderInput } from "../validation/order";
 import { formatCurrency } from "../utils";
+import { isDemoEmail } from "./demo-accounts";
 import {
   DataError,
   adminDb,
@@ -100,7 +101,7 @@ export async function createOrder(input: OrderInput): Promise<Order> {
   const order = toOrder(row);
   await Promise.all([
     logEvent(order.id, "created", s.user.name, "Order placed"),
-    notifyStaff({ kind: "status", title: `New order from ${s.org.name}`, body: `“${order.title}” needs a writer.`, href: `/admin/orders/${order.id}` }),
+    notifyStaff({ kind: "status", title: `New order from ${s.org.name}`, body: `“${order.title}” needs a writer.`, href: `/admin/orders/${order.id}` }, s.org.isDemo),
   ]);
   return order;
 }
@@ -146,7 +147,7 @@ export async function submitDraft(id: string) {
   await transition(id, ["draft"], "submitted", { created_at: now(), due_at: estimateDueDate(order.turnaround).toISOString() });
   await Promise.all([
     logEvent(id, "status", s.user.name, "Order submitted"),
-    notifyStaff({ kind: "status", title: `New order from ${s.org.name}`, body: `“${order.title}” needs a writer.`, href: `/admin/orders/${id}` }),
+    notifyStaff({ kind: "status", title: `New order from ${s.org.name}`, body: `“${order.title}” needs a writer.`, href: `/admin/orders/${id}` }, s.org.isDemo),
   ]);
 }
 
@@ -157,7 +158,7 @@ export async function cancelOrder(id: string) {
   await transition(id, cancellable, "cancelled");
   await Promise.all([
     logEvent(id, "status", s.user.name, "Order cancelled"),
-    notifyStaff({ kind: "status", title: "Order cancelled", body: `#${order.number} “${order.title}”`, href: `/admin/orders/${id}` }),
+    notifyStaff({ kind: "status", title: "Order cancelled", body: `#${order.number} “${order.title}”`, href: `/admin/orders/${id}` }, s.org.isDemo),
   ]);
 }
 
@@ -168,7 +169,7 @@ export async function approveOrder(id: string) {
   await Promise.all([
     adminDb().from("revision_requests").update({ status: "resolved" }).eq("order_id", id).then((r) => must(r, "revision update")),
     logEvent(id, "status", s.user.name, "Approved & completed"),
-    notifyStaff({ kind: "status", title: "Order approved", body: `#${order.number} “${order.title}” was approved.`, href: `/admin/orders/${id}` }),
+    notifyStaff({ kind: "status", title: "Order approved", body: `#${order.number} “${order.title}” was approved.`, href: `/admin/orders/${id}` }, s.org.isDemo),
   ]);
 }
 
@@ -183,7 +184,7 @@ export async function requestRevision(id: string, notes: string) {
   await Promise.all([
     adminDb().from("revision_requests").insert({ order_id: id, deliverable_id: latest?.id ?? null, notes }).then((r) => must(r, "revision insert")),
     logEvent(id, "revision", s.user.name, "Requested a revision"),
-    notifyStaff({ kind: "status", title: "Revision requested", body: notes.slice(0, 120), href: `/admin/orders/${id}` }),
+    notifyStaff({ kind: "status", title: "Revision requested", body: notes.slice(0, 120), href: `/admin/orders/${id}` }, s.org.isDemo),
   ]);
 }
 
@@ -191,10 +192,12 @@ export async function requestRevision(id: string, notes: string) {
 export async function addComment(orderId: string, body: string, as: "client" | "staff") {
   let author: { id: string; name: string; color: string };
   let order: Order;
+  let demo = false;
   if (as === "client") {
     const r = await requireClientOrder(orderId);
     order = r.order;
     author = { id: r.s.userId, name: r.s.user.name, color: r.s.user.avatarColor };
+    demo = !!r.s.org.isDemo;
   } else {
     const a = await requireStaffAuth();
     if (!isUuid(orderId)) throw new DataError("Order not found", "not_found");
@@ -211,7 +214,7 @@ export async function addComment(orderId: string, body: string, as: "client" | "
   if (as === "staff") {
     await notifyOrg(order.orgId, { kind: "comment", title: `New message from ${author.name}`, body: `“${body.slice(0, 80)}”`, href: `/orders/${order.id}` });
   } else {
-    await notifyStaff({ kind: "comment", title: `Client message on #${order.number}`, body: `“${body.slice(0, 80)}”`, href: `/admin/orders/${order.id}` });
+    await notifyStaff({ kind: "comment", title: `Client message on #${order.number}`, body: `“${body.slice(0, 80)}”`, href: `/admin/orders/${order.id}` }, demo);
   }
 }
 
@@ -243,6 +246,7 @@ export async function updateProfile(input: { firstName: string; lastName: string
   );
   // Email changes go through Supabase Auth, which emails a confirmation link first.
   if (input.email.toLowerCase() !== a.email.toLowerCase()) {
+    if (isDemoEmail(a.email)) throw new DataError("The demo account's email can't be changed");
     const sb = await userDb();
     const { error } = await sb.auth.updateUser({ email: input.email });
     if (error) throw new DataError(error.message);
@@ -393,5 +397,5 @@ export async function deleteBrandProfile(id: string) {
 export async function createSupportMessage(subject: string, body: string) {
   const s = await requireOrgAuth();
   must(await adminDb().from("support_messages").insert({ org_id: s.org.id, user_id: s.userId, subject, body }), "support insert");
-  await notifyStaff({ kind: "comment", title: `Support: ${subject}`, body: body.slice(0, 100), href: "/admin" });
+  await notifyStaff({ kind: "comment", title: `Support: ${subject}`, body: body.slice(0, 100), href: "/admin" }, s.org.isDemo);
 }

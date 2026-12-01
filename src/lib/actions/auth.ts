@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "../supabase/server";
-import { afterSignIn } from "../data";
+import { afterSignIn, demoLoginToken } from "../data";
 import { forgotSchema, resetSchema, signInSchema, signUpSchema } from "../validation/auth";
 import type { ActionResult } from "./run";
 
@@ -114,6 +114,24 @@ export async function resendVerificationAction(email: string): Promise<ActionRes
   });
   if (error && error.status === 429) return { ok: false, error: "Please wait a minute before resending." };
   return { ok: true, data: undefined };
+}
+
+/** One-click demo sign-in (no password): verify a server-minted one-time token into a session cookie. */
+export async function demoSignInAction(role: "client" | "admin") {
+  if (role !== "client" && role !== "admin") redirect("/");
+  let ok = false;
+  try {
+    const tokenHash = await demoLoginToken(role);
+    const sb = await createClient();
+    const { data, error } = await sb.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" });
+    if (!error && data.user) {
+      await afterSignIn(data.user);
+      ok = true;
+    }
+  } catch (e) {
+    console.error("demo sign-in failed", e);
+  }
+  redirect(ok ? (role === "admin" ? "/admin" : "/dashboard") : "/sign-in?error=demo");
 }
 
 export async function signOutAction() {

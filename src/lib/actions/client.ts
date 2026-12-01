@@ -86,6 +86,7 @@ export async function updateNotificationPrefsAction(input: unknown) {
 export async function changePasswordAction(input: unknown) {
   return run(passwordChangeSchema, input, async (v) => {
     const a = await requireUser();
+    if (data.isDemoEmail(a.email)) throw new data.DataError("The demo account's password can't be changed");
     const sb = await createClient();
     // Re-authenticate with the current password before changing it.
     const check = await sb.auth.signInWithPassword({ email: a.email, password: v.current });

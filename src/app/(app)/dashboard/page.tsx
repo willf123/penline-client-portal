@@ -236,7 +236,7 @@ async function DashboardPage() {
                 <li key={e.id} className="relative">
                   <span className="absolute -left-[25px] top-1 size-2.5 rounded-full border-2 border-card bg-foreground ring-1 ring-border" />
                   <p className="text-[13px]">
-                    <span className="font-medium">{e.actor}</span> <span className="text-muted-foreground">{e.message.toLowerCase()}</span>
+                    <span className="font-medium">{e.actor}</span> <span className="text-muted-foreground">{e.message.charAt(0).toLowerCase() + e.message.slice(1)}</span>
                   </p>
                   <p className="truncate text-xs text-muted-foreground">{e.orderTitle}</p>
                   <p className="mt-0.5 text-[11px] text-subtle-foreground">{formatDistanceToNowStrict(new Date(e.at), { addSuffix: true })}</p>

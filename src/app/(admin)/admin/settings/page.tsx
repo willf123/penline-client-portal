@@ -33,7 +33,7 @@ async function AdminSettingsPage() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-lg font-semibold tracking-tight">Sample data</h2>
-              <p className="mt-1 text-[13px] text-muted-foreground">Load sample clients, writers and orders (plus sample orders in your own workspace) to explore the app. Everything it adds is tagged and can be removed in one click.</p>
+              <p className="mt-1 text-[13px] text-muted-foreground">Powers the public demo: sample clients, writers and orders, plus the demo client’s Wavespace workspace. Reset rebuilds it from scratch (also undoes pricing and settings changes); remove deletes every sample row.</p>
             </div>
             <SampleDataButtons />
           </div>

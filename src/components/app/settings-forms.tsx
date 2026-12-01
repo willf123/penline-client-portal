@@ -109,7 +109,7 @@ export function ProfileForm({ user, profile }: { user: { name: string; email: st
         <Field label="Last Name" htmlFor="lastName" error={errors.lastName}>
           <Input id="lastName" name="lastName" icon={<User />} defaultValue={rest.join(" ")} autoComplete="family-name" maxLength={60} />
         </Field>
-        <Field label="Email Address" htmlFor="email" error={errors.email} hint="Changing your email will require confirmation once auth is live.">
+        <Field label="Email Address" htmlFor="email" error={errors.email} hint="We'll email a confirmation link to the new address before it changes.">
           <Input id="email" name="email" type="email" icon={<Mail />} defaultValue={user.email} autoComplete="email" aria-invalid={!!errors.email} />
         </Field>
         <Field label="Mobile Number" htmlFor="phone" optional error={errors.phone}>

@@ -152,7 +152,7 @@ Hero, social proof/logos, how it works, content types offered, dashboard showcas
 
 ### Phase 6: Deploy to Netlify and retest
 1. `netlify.toml` (Next.js runtime via OpenNext adapter), env vars in the Netlify UI (never committed), Supabase Auth site URL and redirect URLs for the production and deploy-preview domains, Google OAuth redirect URIs.
-2. Production Supabase project: run migrations, no seed data (or a demo org only).
+2. Production Supabase project: run migrations; the demo accounts and sample data are created on the first demo click. Set `NEXT_PUBLIC_SITE_URL` and fill `site.repoUrl` in `src/lib/site.ts` (shows the GitHub link on the landing page).
 3. Run the Playwright suite against the live URL, plus a manual smoke test of auth emails, OAuth, uploads, Realtime, and the headers check (securityheaders.com).
 4. Push to a public GitHub repo after the secret scan, with a README (screenshots, stack, architecture, setup).
 
@@ -179,8 +179,8 @@ Hero, social proof/logos, how it works, content types offered, dashboard showcas
 - [x] Phase 1: design system, app shell, all client/admin/auth pages (mock data, 35 routes, build green)
 - [x] Phase 2: full interactivity on local data (2026-12-01). Server Actions + mock DB, 31 unit tests, lifecycle verified in the browser
 - [x] Phase 3: Supabase auth + DB (2026-12-01): migrations + RLS (read-only public API, server-side writes), real auth + proxy.ts, data layer on Supabase, Realtime notifications, 12 integration tests incl. cross-tenant + direct-API denial, browser-verified. Deferred (portfolio project): custom SMTP/email templates, Google OAuth enablement, Storage
-- [ ] Phase 4: landing page
-- [ ] Phase 5: hardening sweep
+- [x] Phase 4: landing page (2026-12-01): static `/` with real app screenshots, pricing from the live `quote()`, "How it's built" architecture section, FAQ, SEO (metadata, OG image, sitemap, robots, JSON-LD). One-click passwordless demo for both roles (client + admin) with RLS demo isolation (migration 4) and a staff "Reset demo data" action. Testimonials dropped (would be fabricated for a portfolio project); a "sample clients in the demo" strip replaces the logo wall
+- [ ] Phase 5: hardening sweep (add: rate-limit the demo sign-in buttons; consider a scheduled demo reset)
 - [ ] Phase 6: Netlify deploy + retest
 
 ### Notes for Phase 3

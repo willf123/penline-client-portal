@@ -6,6 +6,7 @@ import { createClient } from "../supabase/server";
 import { adminClient } from "../supabase/admin";
 import type { Database, Tables } from "../supabase/database.types";
 import { CONTENT_TYPES } from "../catalog";
+import { DEMO } from "./demo-constants";
 import type {
   AddOnId,
   BrandProfile,
@@ -105,6 +106,7 @@ export const toOrg = (r: Row<"organizations">): Organization => ({
   address: r.address || undefined,
   country: r.country || undefined,
   settings: (r.client_settings ?? {}) as Organization["settings"],
+  isDemo: r.is_demo,
 });
 
 export const toStaff = (r: Row<"staff_members">, activeOrders = 0): StaffMember => ({
@@ -302,9 +304,14 @@ export async function notifyOrg(orgId: string, n: NotifyInput) {
   must(await adminDb().from("notifications").insert(recipients.map((r) => ({ ...n, user_id: r.user_id, audience: "client" }))), "notify org");
 }
 
-/** In-app notification for every staff member with an account. */
-export async function notifyStaff(n: NotifyInput) {
-  const rows = must(await adminDb().from("staff_members").select("user_id").not("user_id", "is", null), "staff read");
+/**
+ * In-app notification for staff with an account. Activity in sample (demo)
+ * workspaces only notifies the demo admin; real activity only real staff.
+ */
+export async function notifyStaff(n: NotifyInput, demo = false) {
+  let q = adminDb().from("staff_members").select("user_id").not("user_id", "is", null);
+  q = demo ? q.eq("email", DEMO.admin.email) : q.neq("email", DEMO.admin.email);
+  const rows = must(await q, "staff read");
   if (!rows.length) return;
   must(await adminDb().from("notifications").insert(rows.map((r) => ({ ...n, user_id: r.user_id!, audience: "staff" }))), "notify staff");
 }

@@ -188,14 +188,21 @@ export const orders: Order[] = [
   ),
 ];
 
-// Make the first few client orders feel current: due dates in the near future.
+// Make open orders feel current: due dates in the near future, so the demo isn't a wall of overdue work.
+// Staggered per client; one org keeps a single overdue order so the "at risk" metric still has something to show.
+const openIndex = new Map<string, number>();
 orders
-  .filter((o) => o.orgId === "org_1" && !["completed", "cancelled", "draft"].includes(o.status))
-  .forEach((o, i) => {
-    o.dueAt = at(1 + i * 2, 17);
+  .filter((o) => !["completed", "cancelled", "draft"].includes(o.status))
+  .forEach((o) => {
+    const i = openIndex.get(o.orgId) ?? 0;
+    openIndex.set(o.orgId, i + 1);
+    const offset = o.orgId === "org_1" ? 0 : 1 + (o.number % 3);
+    o.dueAt = at(1 + i * 2 + offset, 17);
     o.createdAt = at(-3 - i * 2, 10);
     if (o.deliveredAt) o.deliveredAt = at(-1, 15);
   });
+const overdue = orders.find((o) => o.orgId !== "org_1" && ["submitted", "in_progress"].includes(o.status));
+if (overdue) overdue.dueAt = at(-1, 17);
 
 /* ---------- events, comments, deliverables ---------- */
 

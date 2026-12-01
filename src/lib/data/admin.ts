@@ -5,6 +5,7 @@ import type { ContentTypeId, Invoice, OrderStatus, StaffMember } from "../types"
 import { DataError, adminDb, isUuid, logEvent, must, notifyOrg, now, requireStaffAuth, toOrder, toOrg, userDb } from "./core";
 import { nextInvoiceNumber } from "./mutations";
 import { toExcerpt } from "./text";
+import { isDemoEmail } from "./demo-constants";
 
 /** Staff mutations. requireStaffAuth() is checked here too, not only in the action guard. */
 
@@ -111,7 +112,8 @@ export async function createClient(input: {
   country: string;
   settings: Record<string, boolean>;
 }) {
-  await requireStaffAuth();
+  const me = await requireStaffAuth();
+  const demo = isDemoEmail(me.email); // the public demo admin creates sample data only
   const contactName = `${input.firstName} ${input.lastName}`.trim();
   const email = input.email.trim().toLowerCase();
   const sb = await userDb();
@@ -152,6 +154,7 @@ export async function createClient(input: {
         address: input.address,
         country: input.country,
         client_settings: input.settings,
+        is_demo: demo,
       })
       .select("*")
       .single(),
@@ -173,7 +176,7 @@ export async function updateClientSetting(orgId: string, key: string, value: boo
 const STAFF_COLORS = ["#0891b2", "#db2777", "#4f46e5", "#16a34a"];
 
 export async function addStaff(input: { name: string; email: string; role: StaffMember["role"]; specialties: ContentTypeId[]; capacityWords: number }) {
-  await requireStaffAuth();
+  const me = await requireStaffAuth();
   const email = input.email.trim().toLowerCase();
   const [{ count }, profile] = await Promise.all([
     adminDb().from("staff_members").select("id", { count: "exact", head: true }),
@@ -186,8 +189,9 @@ export async function addStaff(input: { name: string; email: string; role: Staff
     specialties: input.specialties,
     capacity_words: input.capacityWords,
     avatar_color: STAFF_COLORS[(count ?? 0) % STAFF_COLORS.length],
-    // Link straight away if they already have an account; otherwise on their next sign-in.
-    user_id: must(profile, "profile read")?.id ?? null,
+    is_demo: isDemoEmail(me.email),
+    // Link straight away if they already have an account (never from the public demo); otherwise on their next sign-in.
+    user_id: isDemoEmail(me.email) ? null : (must(profile, "profile read")?.id ?? null),
   });
   if (res.error?.code === "23505") throw new DataError("A staff member with that email exists", "conflict");
   must(res, "staff insert");

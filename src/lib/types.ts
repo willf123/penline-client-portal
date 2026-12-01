@@ -49,6 +49,8 @@ export interface Organization {
   address?: string;
   country?: string;
   settings: Partial<Record<ClientSettingKey, boolean>>;
+  /** Sample data (public demo). */
+  isDemo?: boolean;
 }
 
 export interface Order {

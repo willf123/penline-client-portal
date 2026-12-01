@@ -12,7 +12,7 @@ import { useAction } from "@/components/app/use-action";
 import {
   addStaffAction,
   createInvoiceAction,
-  loadSampleDataAction,
+  resetDemoAction,
   removeSampleDataAction,
   setInvoiceStatusAction,
   updateAdminSettingsAction,
@@ -115,14 +115,12 @@ export function AdminSettingsPanel({ settings }: { settings: AdminSettings }) {
 
 export function SampleDataButtons() {
   const [open, setOpen] = React.useState(false);
-  const load = useAction(loadSampleDataAction, {
-    success: (r) => (r.created ? "Sample data loaded" : "Sample data is already loaded"),
-  });
+  const load = useAction(resetDemoAction, { success: "Demo reset to fresh sample data" });
   const remove = useAction(removeSampleDataAction, { success: "Sample data removed", onSuccess: () => setOpen(false) });
   return (
     <div className="flex flex-wrap gap-2">
       <Button onClick={() => load.execute()} disabled={load.pending}>
-        <Plus /> {load.pending ? "Loading…" : "Load sample data"}
+        <Plus /> {load.pending ? "Resetting…" : "Reset demo data"}
       </Button>
       <Button onClick={() => setOpen(true)}>
         <RotateCcw /> Remove sample data

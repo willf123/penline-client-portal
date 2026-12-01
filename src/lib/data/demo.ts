@@ -14,11 +14,24 @@ import { toExcerpt } from "./text";
 export async function loadSampleData() {
   await requireStaffAuth();
   const a = (await getAuth())!;
+  const existing = must(await adminDb().from("organizations").select("id").eq("is_demo", true).limit(1), "demo check");
+  if (existing.length) return { created: false };
+  await seedSampleData(a.org?.id ?? null);
+  return { created: true };
+}
+
+/**
+ * Inserts the sample dataset. `ownOrgId` receives the "main" sample client's
+ * orders, brand profiles and invoices (null = create a "Wavespace (sample)" org).
+ * Internal: callers must authorize first.
+ */
+export async function seedSampleData(ownOrgId: string | null) {
+  // The seed spaces events out from each order's creation date; never let one land in the future.
+  const cutoff = Date.now() - 5 * 60_000;
+  const past = (iso: string) => (Date.parse(iso) > cutoff ? new Date(cutoff).toISOString() : iso);
   const db = adminDb();
   const seed = await import("../demo/seed");
-
-  const existing = must(await db.from("organizations").select("id").eq("is_demo", true).limit(1), "demo check");
-  if (existing.length) return { created: false };
+  const a = { org: ownOrgId ? { id: ownOrgId } : null };
 
   // Staff
   const staffMap = new Map<string, string>();
@@ -66,7 +79,9 @@ export async function loadSampleData() {
     orgMap.set(o.id, row.id);
   }
 
-  // Brand profiles (workspace org_1)
+  // Brand profiles (workspace org_1); the sample default only wins in a workspace that has none.
+  const { count: brandCount } = await db.from("brand_profiles").select("id", { count: "exact", head: true }).eq("org_id", orgMap.get("org_1")!);
+  const hasBrandProfiles = Boolean(brandCount);
   const brandMap = new Map<string, string>();
   for (const b of seed.brandProfiles) {
     const row = must(
@@ -81,7 +96,7 @@ export async function loadSampleData() {
           dos: b.dos,
           donts: b.donts,
           refs: b.references,
-          is_default: b.isDefault && !a.org,
+          is_default: b.isDefault && !hasBrandProfiles,
           is_demo: true,
           updated_at: b.updatedAt,
         })
@@ -120,21 +135,21 @@ export async function loadSampleData() {
         is_demo: true,
         created_at: o.createdAt,
         due_at: o.dueAt,
-        delivered_at: o.deliveredAt ?? null,
+        delivered_at: o.deliveredAt ? past(o.deliveredAt) : null,
       })),
     ),
     "demo orders",
   );
 
   const idOf = new Map(orders.map((o) => [o.src.id, o.id]));
-  const events = seed.orders.flatMap(seed.eventsFor).map((e) => ({ order_id: idOf.get(e.orderId)!, type: e.type, actor: e.actor, message: e.message, created_at: e.at }));
+  const events = seed.orders.flatMap(seed.eventsFor).map((e) => ({ order_id: idOf.get(e.orderId)!, type: e.type, actor: e.actor, message: e.message, created_at: past(e.at) }));
   const comments = seed.orders.flatMap(seed.commentsFor).map((c) => ({
     order_id: idOf.get(c.orderId)!,
     author_name: c.author.name,
     author_color: c.author.avatarColor,
     is_staff: c.isStaff,
     body: c.body,
-    created_at: c.at,
+    created_at: past(c.at),
   }));
   const deliverables = seed.orders.flatMap(seed.deliverablesFor).map((d) => ({
     order_id: idOf.get(d.orderId)!,
@@ -144,7 +159,7 @@ export async function loadSampleData() {
     excerpt: toExcerpt(d.body),
     body: d.body,
     format: d.format,
-    delivered_at: d.deliveredAt,
+    delivered_at: past(d.deliveredAt),
   }));
   const revisions = seed.orders
     .filter((o) => o.status === "revision_requested")
@@ -176,6 +191,11 @@ export async function loadSampleData() {
 
 export async function removeSampleData() {
   await requireStaffAuth();
+  await wipeSampleData();
+}
+
+/** Internal: delete every is_demo row. Callers must authorize first. */
+export async function wipeSampleData() {
   const db = adminDb();
   // Orders first (they reference demo staff), then everything else tagged is_demo.
   must(await db.from("orders").delete().eq("is_demo", true), "demo orders delete");

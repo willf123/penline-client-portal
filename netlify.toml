@@ -1,0 +1,11 @@
+# Netlify builds this Next.js 16 app with its OpenNext adapter (auto-detected):
+# Server Components, Server Actions, Cache Components / PPR and proxy.ts all run
+# in Netlify Functions. Environment variables are set in the Netlify UI/CLI,
+# never here (see .env.example for the list).
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"

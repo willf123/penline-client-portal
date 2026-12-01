@@ -4,6 +4,7 @@ import { z } from "zod";
 import * as data from "../data";
 import { requireRole, requireUser } from "../auth";
 import { run } from "./run";
+import { createClient } from "../supabase/server";
 import { orderSchema } from "../validation/order";
 import {
   addFundsSchema,
@@ -16,6 +17,7 @@ import {
   revisionSchema,
   roleSchema,
   supportSchema,
+  workspaceCreateSchema,
   workspaceSchema,
 } from "../validation/forms";
 
@@ -82,8 +84,21 @@ export async function updateNotificationPrefsAction(input: unknown) {
 }
 
 export async function changePasswordAction(input: unknown) {
-  // Phase 3: supabase.auth.updateUser({ password }) after re-authentication.
-  return run(passwordChangeSchema, input, async () => undefined, signedIn);
+  return run(passwordChangeSchema, input, async (v) => {
+    const a = await requireUser();
+    const sb = await createClient();
+    // Re-authenticate with the current password before changing it.
+    const check = await sb.auth.signInWithPassword({ email: a.email, password: v.current });
+    if (check.error) throw new data.DataError("Your current password is incorrect");
+    const { error } = await sb.auth.updateUser({ password: v.next });
+    if (error) throw new data.DataError(error.message);
+  }, signedIn);
+}
+
+/* ---------- onboarding ---------- */
+
+export async function createWorkspaceAction(input: unknown) {
+  return run(workspaceCreateSchema, input, (v) => data.createWorkspace(v), signedIn);
 }
 
 /* ---------- team ---------- */

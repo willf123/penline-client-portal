@@ -6,12 +6,14 @@ import { useTheme } from "next-themes";
 import { Bell, CheckCheck, CreditCard, FileCheck2, LogOut, MessageSquare, Monitor, Moon, RefreshCw, Search, Settings, Shield, Sun, User } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { useShell } from "./shell-context";
+import { useLiveNotifications } from "./use-live-notifications";
 import { Avatar, Kbd } from "@/components/ui/misc";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Popover, PopoverContent, PopoverTrigger } from "@/components/ui/overlay";
 import { cn } from "@/lib/utils";
 import type { Notification } from "@/lib/types";
 import { markNotificationsReadAction } from "@/lib/actions/client";
 import { markStaffNotificationsReadAction } from "@/lib/actions/admin";
+import { signOutAction } from "@/lib/actions/auth";
 
 const kindIcon: Record<Notification["kind"], React.ElementType> = {
   delivery: FileCheck2,
@@ -50,6 +52,7 @@ export function HeaderUtilities() {
 
 function NotificationsButton() {
   const { notifications, variant } = useShell();
+  useLiveNotifications(variant === "admin" ? "staff" : "client");
   const [items, markOptimistic] = React.useOptimistic(notifications, (state, ids: string[] | "all") =>
     state.map((n) => (ids === "all" || ids.includes(n.id) ? { ...n, read: true } : n)),
   );
@@ -175,10 +178,8 @@ function UserMenu() {
           ))}
         </div>
         <MenuSeparator />
-        <MenuItem asChild>
-          <Link href="/sign-in">
-            <LogOut /> Sign out
-          </Link>
+        <MenuItem onSelect={() => void signOutAction()}>
+          <LogOut /> Sign out
         </MenuItem>
       </MenuContent>
     </Menu>

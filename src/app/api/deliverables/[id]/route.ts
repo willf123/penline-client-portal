@@ -1,4 +1,4 @@
-import { getDeliverable, getSession } from "@/lib/data";
+import { getDeliverable } from "@/lib/data";
 import { requireUser } from "@/lib/auth";
 import { htmlDocument, markdownToHtml, safeFilename } from "@/lib/export";
 
@@ -13,12 +13,12 @@ export async function GET(req: Request, ctx: RouteContext<"/api/deliverables/[id
   const url = new URL(req.url);
   const format = (url.searchParams.get("format") ?? "md") as keyof typeof FORMATS;
   if (!(format in FORMATS)) return new Response("Unsupported format", { status: 400 });
+  let isStaff = false;
   try {
-    await requireUser();
+    ({ isStaff } = await requireUser());
   } catch {
     return new Response("Unauthorized", { status: 401 });
   }
-  const { isStaff } = await getSession();
   const dlv = await getDeliverable(id, { staff: isStaff && url.searchParams.get("scope") === "admin" });
   if (!dlv) return new Response("Not found", { status: 404 });
 

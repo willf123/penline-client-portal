@@ -144,6 +144,7 @@ tests/
 Hero, social proof/logos, how it works, content types offered, dashboard showcase (real screenshots of our app), pricing, testimonials, FAQ, CTA, footer. SEO metadata, OG image, sitemap, robots, structured data. Same design tokens. The footer credits William Fiore.
 
 ### Phase 5: End-to-end hardening sweep
+- **Session revocation:** `getClaims()` trusts a valid JWT until it expires (default 1h), so a deleted/banned user keeps a session until then (RLS still hides all data once memberships are gone). Decide: shorter JWT expiry, or `getUser()` for sensitive actions.
 - **Security:** RLS pgTAP tests per table/role, IDOR checks, server-action authorization review, input validation, file-upload type/size limits, security headers (CSP, HSTS, X-Frame-Options, Referrer-Policy, Permissions-Policy) in `next.config`/`netlify.toml`, rate limiting, `npm audit`, secret scan of git history.
 - **Testing:** Vitest unit tests (schemas, pricing, utils, components); Playwright e2e covering sign-up → onboarding → create order → comment → approve, auth redirects, password reset, role restrictions and cross-tenant denial.
 - **Quality:** TypeScript strict with zero errors, lint clean, axe accessibility audit, Lighthouse (target ≥ 90 on all categories), bundle analysis, image optimization, Core Web Vitals.
@@ -177,7 +178,7 @@ Hero, social proof/logos, how it works, content types offered, dashboard showcas
 ## 7. Progress
 - [x] Phase 1: design system, app shell, all client/admin/auth pages (mock data, 35 routes, build green)
 - [x] Phase 2: full interactivity on local data (2026-12-01). Server Actions + mock DB, 31 unit tests, lifecycle verified in the browser
-- [ ] Phase 3: Supabase auth + DB
+- [x] Phase 3: Supabase auth + DB (2026-12-01): migrations + RLS (read-only public API, server-side writes), real auth + proxy.ts, data layer on Supabase, Realtime notifications, 12 integration tests incl. cross-tenant + direct-API denial, browser-verified. Deferred (portfolio project): custom SMTP/email templates, Google OAuth enablement, Storage
 - [ ] Phase 4: landing page
 - [ ] Phase 5: hardening sweep
 - [ ] Phase 6: Netlify deploy + retest

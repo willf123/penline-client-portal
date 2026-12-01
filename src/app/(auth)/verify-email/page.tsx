@@ -1,15 +1,14 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowLeft, MailCheck } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { AuthHeading } from "@/components/auth/auth-forms";
+import { AuthHeading, ResendVerificationButton } from "@/components/auth/auth-forms";
 import { streamed } from "@/components/app/streamed";
 
 export const metadata: Metadata = { title: "Check your email" };
 
 async function VerifyEmailPage(props: PageProps<"/verify-email">) {
   const sp = await props.searchParams;
-  const email = typeof sp.email === "string" ? sp.email : "your inbox";
+  const email = typeof sp.email === "string" ? sp.email.slice(0, 200) : "";
   const magic = sp.type === "magic";
   return (
     <>
@@ -20,17 +19,14 @@ async function VerifyEmailPage(props: PageProps<"/verify-email">) {
         title="Check your email"
         description={
           <>
-            We sent a {magic ? "sign-in" : "verification"} link to <span className="font-medium text-foreground">{email}</span>. It expires in 1 hour.
+            {magic ? "If an account exists for " : "We sent a verification link to "}
+            <span className="font-medium text-foreground">{email || "your inbox"}</span>
+            {magic ? ", we sent it a sign-in link." : "."} Open it on this device to continue.
           </>
         }
       />
       <div className="flex flex-col gap-3">
-        <Button asChild variant="primary" size="lg" className="w-full">
-          <Link href={magic ? "/dashboard" : "/onboarding"}>{magic ? "Continue (demo)" : "I’ve verified — continue"}</Link>
-        </Button>
-        <Button size="lg" className="w-full">
-          Resend email
-        </Button>
+        {!magic && <ResendVerificationButton email={email} />}
         <Link href="/sign-in" className="mt-2 inline-flex items-center justify-center gap-2 text-[13px] font-medium text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" /> Back to sign in
         </Link>

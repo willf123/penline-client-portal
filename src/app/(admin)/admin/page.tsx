@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { AlertTriangle, ArrowRight, CircleDollarSign, Inbox, Layers, UserPlus } from "lucide-react";
-import { PageContainer, PageHeader } from "@/components/app/page";
+import { EmptyState, PageContainer, PageHeader } from "@/components/app/page";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Avatar, OrgLogo, Progress } from "@/components/ui/misc";
@@ -16,6 +16,7 @@ export const metadata: Metadata = { title: "Admin overview" };
 async function AdminOverviewPage() {
   const d = await adminOverview();
   const orgName = (id: string) => d.orgs.find((o) => o.id === id)!;
+  const queue = [...d.unassigned, ...d.active.filter((o) => o.status !== "submitted")].slice(0, 6);
 
   return (
     <PageContainer>
@@ -52,8 +53,21 @@ async function AdminOverviewPage() {
                 </Button>
               }
             />
+            {queue.length === 0 && (
+              <EmptyState
+                className="mt-3 border-0 py-10"
+                icon={<Inbox />}
+                title="Nothing to assign"
+                description="New client orders will appear here as soon as they're placed."
+                action={
+                  <Button asChild size="sm">
+                    <Link href="/admin/settings">Load sample data</Link>
+                  </Button>
+                }
+              />
+            )}
             <ul className="mt-3 divide-y divide-border">
-              {[...d.unassigned, ...d.active.filter((o) => o.status !== "submitted")].slice(0, 6).map((o) => {
+              {queue.map((o) => {
                 const org = orgName(o.orgId);
                 return (
                   <li key={o.id}>

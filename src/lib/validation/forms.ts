@@ -144,3 +144,10 @@ export type WorkspaceInput = z.input<typeof workspaceSchema>;
 export type BrandProfileInput = z.input<typeof brandProfileSchema>;
 export type ClientInput = z.input<typeof clientSchema>;
 export type StaffInput = z.input<typeof staffSchema>;
+
+export const workspaceCreateSchema = z.object({
+  name: z.string().trim().min(2, "Enter your company name").max(80),
+  website: z.string().trim().max(200).default(""),
+  industry: z.string().trim().max(60).default(""),
+  invites: z.array(z.string().trim().toLowerCase().email("Enter a valid email").or(z.literal(""))).max(20).default([]),
+});

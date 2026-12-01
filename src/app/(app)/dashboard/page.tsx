@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowRight, ArrowUpRight, Clock3, FileCheck2, Plus, TrendingUp, Wallet, Zap } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Clock3, FileCheck2, Plus, TrendingUp, Wallet, Zap } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { PageContainer, PageHeader, EmptyState } from "@/components/app/page";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -43,16 +43,25 @@ async function DashboardPage() {
         <Kpi icon={<Zap />} label="Active orders" value={formatNumber(d.active.length)} sub={`${d.needsReview.length} awaiting your review`} />
         <Kpi
           icon={<TrendingUp />}
-          label="Words delivered · Nov"
+          label={`Words delivered · ${d.chart.at(-1)?.month ?? ""}`}
           value={formatNumber(d.wordsThisMonth)}
           sub={
-            <span className="inline-flex items-center gap-1 text-success">
-              <ArrowUpRight className="size-3.5" />
-              {Math.round(d.wordsDelta * 100)}% vs last month
-            </span>
+            d.chart.at(-2)?.words ? (
+              <span className={cn("inline-flex items-center gap-1", d.wordsDelta >= 0 ? "text-success" : "text-muted-foreground")}>
+                {d.wordsDelta >= 0 ? <ArrowUpRight className="size-3.5" /> : <ArrowDownRight className="size-3.5" />}
+                {Math.abs(Math.round(d.wordsDelta * 100))}% vs last month
+              </span>
+            ) : (
+              "No deliveries last month"
+            )
           }
         />
-        <Kpi icon={<Clock3 />} label="Avg. turnaround" value={`${d.avgTurnaroundDays} days`} sub={`${Math.round(d.onTimeRate * 100)}% delivered on time`} />
+        <Kpi
+          icon={<Clock3 />}
+          label="Avg. turnaround"
+          value={d.avgTurnaroundDays ? `${d.avgTurnaroundDays.toFixed(1)} days` : "—"}
+          sub={d.avgTurnaroundDays ? `${Math.round(d.onTimeRate * 100)}% delivered on time` : "After your first delivery"}
+        />
         <Kpi
           icon={<Wallet />}
           label="Account balance"
@@ -148,6 +157,21 @@ async function DashboardPage() {
                 </Button>
               }
             />
+            {d.orders.length === 0 && (
+              <EmptyState
+                className="mt-3 border-0 py-10"
+                icon={<FileCheck2 />}
+                title="No orders yet"
+                description="Place your first order and track it here from brief to delivery."
+                action={
+                  <Button asChild variant="primary" size="sm">
+                    <Link href="/orders/new">
+                      <Plus /> New order
+                    </Link>
+                  </Button>
+                }
+              />
+            )}
             <ul className="mt-3 divide-y divide-border">
               {d.orders.slice(0, 5).map((o) => (
                 <li key={o.id}>
@@ -206,7 +230,8 @@ async function DashboardPage() {
 
           <Card>
             <CardHeader title="Activity" />
-            <ol className="relative mx-5 my-5 flex flex-col gap-5 border-l border-border pl-5">
+            {d.activity.length === 0 && <EmptyState className="border-0" icon={<TrendingUp />} title="No activity yet" description="Updates on your orders will show up here." />}
+            <ol hidden={d.activity.length === 0} className="relative mx-5 my-5 flex flex-col gap-5 border-l border-border pl-5">
               {d.activity.map((e) => (
                 <li key={e.id} className="relative">
                   <span className="absolute -left-[25px] top-1 size-2.5 rounded-full border-2 border-card bg-foreground ring-1 ring-border" />

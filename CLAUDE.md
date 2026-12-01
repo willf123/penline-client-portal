@@ -9,16 +9,19 @@ Guidance for Claude Code when working in this repository.
 Full-stack SaaS client portal for a content writing business. Clients order content (per-word pricing), track production, review/approve deliverables, and manage brand voice, billing, team and settings. Staff use an admin area to triage orders, assign writers, deliver work and manage clients.
 
 - **Stack:** Next.js 16.4 (App Router, Cache Components, Turbopack) · React 19 · TypeScript (strict) · Tailwind CSS v4 · Radix UI (`radix-ui` unified package) · lucide-react · react-hook-form + zod 4 · recharts · sonner · cmdk · next-themes
-- **Planned:** Supabase (auth, Postgres, Storage, Realtime) · Netlify deploy
+- **Backend:** Supabase (Auth, Postgres + RLS) via `@supabase/ssr` · **Planned:** Netlify deploy
 - **Roadmap & decisions:** [PLAN.md](PLAN.md). Update its Progress section when a phase completes.
 - **Brand:** "Penline" is a placeholder, defined only in `src/lib/site.ts`. Credit "William Fiore" in footers and the README.
 
 ## Current status
 
 **Phase 1 complete (2026-11-30):** design system, app shell and all client, admin and auth pages.
-**Phase 2 complete (2026-12-01):** every action works end to end through Server Actions → data layer → mock DB, which persists to `.data/mock-db.json` (gitignored). There are 31 unit tests, and the order lifecycle was verified in the browser. Auth pages still route without real sign-in, which arrives in Phase 3.
+**Phase 2 complete (2026-12-01):** every action works end to end through Server Actions → data layer.
+**Phase 3 complete (2026-12-01):** Supabase is live. Schema + RLS migrations are applied to the hosted project, real auth works (password, magic link, sign-up with email confirmation, reset, sign-out; Google is wired but hidden behind `NEXT_PUBLIC_GOOGLE_AUTH`), `src/proxy.ts` gates routes, and the whole data layer runs on Supabase. The mock DB is gone. Verified with 12 integration tests (lifecycle, tenant isolation, direct-API write/read denial) and a browser pass (sign-in → onboarding → order → message → staff admin → sample data).
+Live notifications: `components/app/use-live-notifications.ts` subscribes to Realtime INSERTs on the user's `notifications` rows (RLS-filtered) → toast + `router.refresh()`.
+**Purpose:** a portfolio piece for recruiters, not a live client-onboarding product. Prioritize polish, demo access and the README/architecture story; custom SMTP, Google OAuth setup and Storage are deferred unless asked.
 
-**Next: Phase 3 (Supabase).** Write migrations, RLS and storage, add real auth plus `proxy.ts`, and swap `lib/data` internals and `lib/auth` guards to Supabase. Keep every exported function signature so pages and actions don't change. Grant the staff/admin role to `ADMIN_EMAIL` (from `.env.local`) after that account signs up.
+**Next: Phase 4 (landing page) at `/`.**
 
 ## Commands
 
@@ -26,11 +29,16 @@ Full-stack SaaS client portal for a content writing business. Clients order cont
 npm run dev          # dev server (port 3000; use 3001+ if busy)
 npm run build        # production build — must pass before finishing a phase
 npm run lint         # eslint (flat config)
-npm test             # vitest unit tests (tests/unit). Uses a temp mock DB via MOCK_DB_FILE, never .data/
+npm test             # vitest unit tests (tests/unit): pricing, validation, export
+npm run test:integration  # tests/integration against the LIVE Supabase project: creates throwaway @example.com users/orgs, deletes them after
 npm run typecheck    # tsc --noEmit
 npx next typegen     # regenerate route types after adding/renaming routes (PageProps/LayoutProps)
 npx supabase <cmd>   # Supabase CLI v3, pinned as a devDependency (config is supabase/config.jsonc)
 ```
+
+Run vitest from PowerShell (or any shell whose cwd uses an uppercase `C:`). From Git Bash (`/c/...`) every suite fails with "Cannot read properties of undefined (reading 'config')": the lowercase drive letter makes vitest load twice.
+
+Migrations: `npx supabase migration new <name>`, write SQL, then `npx supabase db push --remote --yes` (the CLI refuses hosted changes in agent mode without `--yes`; ask the user before the first push of a session). Regenerate types after every schema change: `npx supabase gen types --remote --lang typescript --schema public > src/lib/supabase/database.types.ts`.
 
 Supabase CLI gotcha: always use the project-local CLI (`npm i` installs it). A bare `npx supabase` without the devDependency fails on Windows with "No matching Supabase CLI binary package found for win32-x64", because npx skips the optional platform binary package.
 
@@ -51,15 +59,23 @@ src/
     api/             route handlers: orders/export (CSV), deliverables/[id] (md|txt|html), invoices/[id] (printable HTML), content/export
     legal/           terms + privacy (templates, need legal review)
   lib/
-    data/index.ts    DATA ACCESS LAYER: all reads and mutations, plus business rules (status transitions, pricing, events, notifications). Throws DataError
-    actions/         Server Actions ("use server"): client.ts, admin.ts. Each one is run(schema, input, fn, {authorize}) from run.ts → ActionResult
-    auth.ts          requireUser / requireRole / requireStaff guards (mock now, Supabase session in Phase 3)
-    mock/db.ts       mock DB on globalThis + .data/mock-db.json. seed.ts builds it; content.ts holds the sample body
+    data/            DATA ACCESS LAYER (import from "@/lib/data" only). index.ts re-exports:
+      core.ts        DataError, must(), row mappers, getAuth() (verified JWT via getClaims + RLS rows, React cache), getSession() (client portal: redirects to sign-in/onboarding), requireOrgAuth/requireStaffAuth, getRates, logEvent/notifyOrg/notifyStaff
+      reads.ts       all reads through the user's RLS client
+      mutations.ts   client mutations · admin.ts staff mutations · account.ts afterSignIn/createWorkspace/acceptPendingInvites · demo.ts sample data · text.ts toExcerpt
+    actions/         Server Actions ("use server"): client.ts, admin.ts, auth.ts (sign-in/up, magic link, Google, reset, sign-out). Each data one is run(schema, input, fn, {authorize}) from run.ts → ActionResult
+    auth.ts          requireUser / requireRole / requireStaff guards (on getAuth)
+    supabase/        server.ts (cookie client, per request) · admin.ts (secret key, server-only) · client.ts (browser) · env.ts · database.types.ts (generated)
+    demo/            seed.ts + content.ts: sample data source for "Load sample data" (admin settings)
     catalog.ts       content types + default per-word rates, turnarounds, tiers, add-ons, status metadata (label/tone/step/progress)
     pricing.ts       quote(input, rates?) in integer cents + estimateDueDate(). Admin-edited rates live in the DB
     validation/      zod schemas: order.ts, auth.ts, forms.ts (all other forms)
     export.ts        CSV (formula-injection safe), safe Markdown→HTML, filename sanitizing
-tests/unit/          pricing, validation, export, data/actions lifecycle + tenant isolation
+  proxy.ts           session refresh + optimistic gating (signed-out → /sign-in?next=…, API → 401, signed-in on auth pages → /dashboard)
+  app/auth/callback  email-link + OAuth landing (code or token_hash) → afterSignIn → redirect
+supabase/migrations  schema, RLS, grants (applied to the hosted project)
+tests/unit/          pricing, validation, export
+tests/integration/   real Supabase: lifecycle, tenant isolation, direct-API denial
 ```
 
 **Mutation pattern:** a client component calls `useAction(action, {success, onError})` from `components/app/use-action.ts` (pending state, toasts, fieldErrors). The action runs `run()`: zod validate → authorize → `lib/data` mutation → `refresh()`. Use `useOptimistic` for instant UI (comments, toggles, board drag, notifications). Destructive actions use `ConfirmDialog`, never `window.confirm`.
@@ -77,6 +93,8 @@ tests/unit/          pricing, validation, export, data/actions lifecycle + tenan
 - **Forms:** react-hook-form + `zodResolver` with schemas from `lib/validation`. Use `useWatch`, not `watch()` (React Compiler lint).
 - **Lint:** the React hooks rules are strict. Don't call setState synchronously inside an effect; use `useSyncExternalStore` for mounted checks. No `Date.now()` in component scope (purity rule): use a module-level helper.
 - **Dialogs inside forms:** React events bubble through portals, so a `<form>` inside a dialog that's nested in another form also submits the outer one. Keep dialogs outside other forms, and `stopPropagation()` in dialog form submits.
+- **Security model (Supabase):** RLS is on for every table and the publishable key is READ-ONLY (only SELECT policies; no INSERT/UPDATE/DELETE granted to anon/authenticated). Reads go through the user's RLS client (`userDb()`). Writes happen only in `lib/data` with `adminDb()` (secret key), after the action guard AND an RLS read that proves access (e.g. `requireClientOrder`). Status changes are conditional updates (`.eq("status", expected)`) so races fail cleanly. Never import `lib/supabase/admin` outside `lib/data`. New tables need explicit grants (this project doesn't auto-grant): `grant select … to authenticated` + RLS policy; service_role gets default privileges from migration 3.
+- **Identity:** staff = row in `staff_members` with `user_id`; org membership = `memberships`. `afterSignIn` (only for confirmed emails) links staff rows by email, makes `ADMIN_EMAIL` a staff admin, and accepts `invitations`. Team member ids are user ids; pending invites are `invite:<uuid>`. All ids are UUIDs; reads return null for non-UUID ids (`isUuid`).
 - **Server-side trust:** never accept prices, status or ownership from the client. The server recomputes price with `quote()`, and client reads use `getClientOrder` / `getDeliverable` scoped to the current org.
 - **zod 4:** use `z.partialRecord` for enum-keyed partial maps, because `z.record(z.enum(...))` requires every key.
 - **Money:** integer cents everywhere. Format with `formatCurrency()` from `lib/utils`.
@@ -86,9 +104,9 @@ tests/unit/          pricing, validation, export, data/actions lifecycle + tenan
 
 - Windows + PowerShell. Use the Write or Edit tools for code. PowerShell expands `${...}` and backticks inside template literals, and `Set-Content -Encoding utf8` / `ConvertTo-Json` write a BOM, which breaks `package.json` (Turbopack then caches the error, so clear `.next`). Edit JSON with node.
 - Secrets go in `.env.local` only (gitignored via `.env*`). `.env.example` is the committed template (un-ignored with `!.env.example`). Never commit keys.
-- Env vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (browser-safe), `SUPABASE_SECRET_KEY` (server only, bypasses RLS, never `NEXT_PUBLIC_`).
-- Staff admin account: set in `ADMIN_EMAIL` in `.env.local`. Grant it the staff/admin role once it signs up (Phase 3). Keep personal emails and the Supabase project ref out of committed files, because the repo is public.
-- Supabase project created 2026-12-01. The URL and both keys (new `sb_publishable_` / `sb_secret_` format) are in `.env.local`, verified 2026-12-01. Auth URL config is done (Site URL `http://localhost:3000`, redirect `http://localhost:3000/**`). Email provider is on, with confirmation required. Google is not enabled yet. `supabase init` is done, and the CLI is logged in and linked (2026-12-01). The project is in us-east-1 on Postgres 17, and the remote database has no migrations yet. Database access works through the login role with no password needed (verified with `npx supabase migration list --remote`). Use `--remote`; `--linked` is deprecated in CLI v3. The user fills in the keys themselves; never ask them to paste keys in chat. The CLI link (`npx supabase login` + `npx supabase link`) must be run by the user because it's interactive.
+- Env vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (browser-safe), `SUPABASE_SECRET_KEY` (server only, bypasses RLS, never `NEXT_PUBLIC_`), `ADMIN_EMAIL`, optional `NEXT_PUBLIC_SITE_URL` (email/OAuth redirect base) and `NEXT_PUBLIC_GOOGLE_AUTH=true` (shows the Google button once the provider is enabled).
+- Staff admin account: set in `ADMIN_EMAIL` in `.env.local`. It becomes a staff admin automatically on its first confirmed sign-in (`afterSignIn`). Keep personal emails and the Supabase project ref out of committed files, because the repo is public.
+- Supabase project created 2026-12-01. The URL and both keys (new `sb_publishable_` / `sb_secret_` format) are in `.env.local`, verified 2026-12-01. Auth URL config is done (Site URL `http://localhost:3000`, redirect `http://localhost:3000/**`). Email provider is on, with confirmation required. Google is not enabled yet. Supabase's built-in email sender only delivers to the project team's own addresses and is heavily rate-limited, so real client sign-ups need custom SMTP (e.g. Resend) before launch. `supabase init` is done, and the CLI is logged in and linked (2026-12-01). The project is in us-east-1 on Postgres 17, and 3 migrations are applied (schema+RLS, invoice numbers, service_role grants). Database access works through the login role with no password needed (verified with `npx supabase migration list --remote`). Use `--remote`; `--linked` is deprecated in CLI v3. The user fills in the keys themselves; never ask them to paste keys in chat. The CLI link (`npx supabase login` + `npx supabase link`) must be run by the user because it's interactive.
 - The repo will be public: scan for secrets before every push. Commit or push only when asked.
 
 ## Maintaining this file

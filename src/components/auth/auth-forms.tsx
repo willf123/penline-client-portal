@@ -3,13 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm, useWatch, type FieldValues, type Path, type UseFormSetError } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { ArrowLeft, Building2, Eye, EyeOff, Lock, Mail, User, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/controls";
 import {
   forgotSchema,
   passwordStrength,
@@ -21,9 +20,16 @@ import {
   type SignInInput,
   type SignUpInput,
 } from "@/lib/validation/auth";
+import {
+  forgotPasswordAction,
+  googleSignInAction,
+  magicLinkAction,
+  resendVerificationAction,
+  resetPasswordAction,
+  signInAction,
+  signUpAction,
+} from "@/lib/actions/auth";
 import { cn } from "@/lib/utils";
-
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function AuthHeading({ title, description }: { title: string; description: React.ReactNode }) {
   return (
@@ -45,20 +51,43 @@ function GoogleIcon() {
   );
 }
 
-function OAuthButtons() {
+const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH === "true";
+
+/** Google sign-in, shown once the provider is enabled in Supabase (NEXT_PUBLIC_GOOGLE_AUTH=true). */
+function OAuthButtons({ next }: { next?: string }) {
+  if (!GOOGLE_ENABLED) return null;
   return (
     <>
-      <div className="grid grid-cols-1 gap-2.5">
-        <Button type="button" size="lg" className="w-full" onClick={() => toast("Google sign-in connects in Phase 3")}>
+      <form action={googleSignInAction.bind(null, next)} className="grid grid-cols-1 gap-2.5">
+        <Button type="submit" size="lg" className="w-full">
           <GoogleIcon /> Continue with Google
         </Button>
-      </div>
+      </form>
       <div className="my-6 flex items-center gap-3 text-xs text-subtle-foreground">
         <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
       </div>
     </>
   );
 }
+
+/** Copy server-side field errors onto react-hook-form fields. */
+function applyFieldErrors<T extends FieldValues>(setError: UseFormSetError<T>, errors?: Record<string, string>) {
+  for (const [k, v] of Object.entries(errors ?? {})) if (k !== "_form") setError(k as Path<T>, { message: v });
+}
+
+function FormError({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2.5 text-[13px] text-danger">
+      {message}
+    </p>
+  );
+}
+
+const LINK_ERRORS: Record<string, string> = {
+  link: "That link is invalid or has expired. Sign in or request a new one.",
+  oauth: "Google sign-in didn’t complete. Please try again.",
+};
 
 function PasswordInput({ id, invalid, autoComplete, ...rest }: React.InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) {
   const [show, setShow] = React.useState(false);
@@ -86,23 +115,37 @@ function PasswordInput({ id, invalid, autoComplete, ...rest }: React.InputHTMLAt
 
 /* ---------------- Sign in ---------------- */
 
-export function SignInForm() {
+export function SignInForm({ next, error }: { next?: string; error?: string }) {
   const router = useRouter();
   const [magic, setMagic] = React.useState(false);
-  const { register, handleSubmit, formState, getValues, trigger } = useForm<SignInInput>({ resolver: zodResolver(signInSchema) });
+  const [sending, setSending] = React.useState(false);
+  const [formError, setFormError] = React.useState<string | null>(error ? (LINK_ERRORS[error] ?? null) : null);
+  const { register, handleSubmit, formState, getValues, trigger, setError } = useForm<SignInInput>({ resolver: zodResolver(signInSchema) });
   const e = formState.errors;
 
-  const onSubmit = handleSubmit(async () => {
-    await wait(500);
-    router.push("/dashboard");
+  const onSubmit = handleSubmit(async (v) => {
+    setFormError(null);
+    const res = await signInAction(v, next);
+    if (!res.ok) {
+      applyFieldErrors(setError, res.fieldErrors);
+      setFormError(res.error);
+      return;
+    }
+    router.replace(res.data.redirectTo);
+    router.refresh();
   });
 
   const sendMagic = async () => {
     if (!(await trigger("email"))) return;
-    await wait(400);
-    router.push(`/verify-email?email=${encodeURIComponent(getValues("email"))}&type=magic`);
+    setSending(true);
+    const email = getValues("email");
+    const res = await magicLinkAction(email, next);
+    setSending(false);
+    if (!res.ok) return setFormError(res.error);
+    router.push(`/verify-email?email=${encodeURIComponent(email)}&type=magic`);
   };
 
+  const busy = formState.isSubmitting || sending;
   return (
     <>
       <AuthHeading
@@ -116,8 +159,20 @@ export function SignInForm() {
           </>
         }
       />
-      <OAuthButtons />
-      <form onSubmit={magic ? (ev) => (ev.preventDefault(), sendMagic()) : onSubmit} noValidate className="flex flex-col gap-5">
+      <OAuthButtons next={next} />
+      <form
+        onSubmit={
+          magic
+            ? (ev) => {
+                ev.preventDefault();
+                void sendMagic();
+              }
+            : onSubmit
+        }
+        noValidate
+        className="flex flex-col gap-5"
+      >
+        <FormError message={formError} />
         <Field label="Email Address" htmlFor="email" error={e.email?.message}>
           <Input id="email" type="email" icon={<Mail />} autoComplete="email" placeholder="you@company.com" aria-invalid={!!e.email} {...register("email")} />
         </Field>
@@ -137,15 +192,17 @@ export function SignInForm() {
             <PasswordInput id="password" autoComplete="current-password" invalid={!!e.password} {...register("password")} />
           </Field>
         )}
-        {!magic && (
-          <label className="flex items-center gap-2.5 text-[13px]">
-            <Checkbox defaultChecked /> Keep me signed in
-          </label>
-        )}
-        <Button type="submit" variant="primary" size="lg" className="w-full" disabled={formState.isSubmitting}>
-          {formState.isSubmitting ? "Signing in…" : magic ? "Email me a sign-in link" : "Sign in"}
+        <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
+          {busy ? (magic ? "Sending…" : "Signing in…") : magic ? "Email me a sign-in link" : "Sign in"}
         </Button>
-        <button type="button" onClick={() => setMagic((m) => !m)} className="inline-flex items-center justify-center gap-2 text-[13px] font-medium text-muted-foreground hover:text-foreground">
+        <button
+          type="button"
+          onClick={() => {
+            setMagic((m) => !m);
+            setFormError(null);
+          }}
+          className="inline-flex items-center justify-center gap-2 text-[13px] font-medium text-muted-foreground hover:text-foreground"
+        >
           <Wand2 className="size-4" /> {magic ? "Use a password instead" : "Sign in with a magic link"}
         </button>
       </form>
@@ -157,13 +214,20 @@ export function SignInForm() {
 
 export function SignUpForm() {
   const router = useRouter();
-  const { register, handleSubmit, formState, control } = useForm<SignUpInput>({ resolver: zodResolver(signUpSchema), mode: "onTouched" });
+  const [formError, setFormError] = React.useState<string | null>(null);
+  const { register, handleSubmit, formState, control, setError } = useForm<SignUpInput>({ resolver: zodResolver(signUpSchema), mode: "onTouched" });
   const e = formState.errors;
   const strength = passwordStrength(useWatch({ control, name: "password" }) ?? "");
 
   const onSubmit = handleSubmit(async (v) => {
-    await wait(600);
-    router.push(`/verify-email?email=${encodeURIComponent(v.email)}`);
+    setFormError(null);
+    const res = await signUpAction(v);
+    if (!res.ok) {
+      applyFieldErrors(setError, res.fieldErrors);
+      setFormError(res.error);
+      return;
+    }
+    router.push(`/verify-email?email=${encodeURIComponent(res.data.email)}`);
   });
 
   return (
@@ -179,8 +243,9 @@ export function SignUpForm() {
           </>
         }
       />
-      <OAuthButtons />
+      <OAuthButtons next="/onboarding" />
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+        <FormError message={formError} />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field label="Full Name" htmlFor="name" error={e.name?.message}>
             <Input id="name" icon={<User />} autoComplete="name" placeholder="Alex Morgan" aria-invalid={!!e.name} {...register("name")} />
@@ -229,10 +294,13 @@ export function SignUpForm() {
 
 export function ForgotPasswordForm() {
   const [sentTo, setSentTo] = React.useState<string | null>(null);
+  const [formError, setFormError] = React.useState<string | null>(null);
   const { register, handleSubmit, formState } = useForm<ForgotInput>({ resolver: zodResolver(forgotSchema) });
 
   const onSubmit = handleSubmit(async (v) => {
-    await wait(500);
+    setFormError(null);
+    const res = await forgotPasswordAction(v);
+    if (!res.ok) return setFormError(res.error);
     setSentTo(v.email);
   });
 
@@ -253,6 +321,7 @@ export function ForgotPasswordForm() {
     <>
       <AuthHeading title="Reset your password" description="Enter your email and we’ll send you a secure reset link." />
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+        <FormError message={formError} />
         <Field label="Email Address" htmlFor="email" error={formState.errors.email?.message}>
           <Input id="email" type="email" icon={<Mail />} autoComplete="email" placeholder="you@company.com" aria-invalid={!!formState.errors.email} {...register("email")} />
         </Field>
@@ -269,19 +338,39 @@ export function ForgotPasswordForm() {
 
 /* ---------------- Reset ---------------- */
 
-export function ResetPasswordForm() {
+export function ResetPasswordForm({ hasSession }: { hasSession: boolean }) {
   const router = useRouter();
-  const { register, handleSubmit, formState } = useForm<ResetInput>({ resolver: zodResolver(resetSchema), mode: "onTouched" });
+  const [formError, setFormError] = React.useState<string | null>(null);
+  const { register, handleSubmit, formState, setError } = useForm<ResetInput>({ resolver: zodResolver(resetSchema), mode: "onTouched" });
   const e = formState.errors;
-  const onSubmit = handleSubmit(async () => {
-    await wait(500);
-    toast.success("Password updated", { description: "You're now signed in." });
-    router.push("/dashboard");
+  const onSubmit = handleSubmit(async (v) => {
+    setFormError(null);
+    const res = await resetPasswordAction(v);
+    if (!res.ok) {
+      applyFieldErrors(setError, res.fieldErrors);
+      return setFormError(res.error);
+    }
+    toast.success("Password updated", { description: "You’re now signed in." });
+    router.replace("/dashboard");
+    router.refresh();
   });
+
+  if (!hasSession) {
+    return (
+      <>
+        <AuthHeading title="Link expired" description="This password reset link is invalid or has expired. Request a new one." />
+        <Button asChild variant="primary" size="lg" className="w-full">
+          <Link href="/forgot-password">Request a new link</Link>
+        </Button>
+      </>
+    );
+  }
+
   return (
     <>
       <AuthHeading title="Choose a new password" description="At least 12 characters, with a letter and a number." />
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+        <FormError message={formError} />
         <Field label="New password" htmlFor="password" error={e.password?.message}>
           <PasswordInput id="password" autoComplete="new-password" invalid={!!e.password} {...register("password")} />
         </Field>
@@ -293,5 +382,30 @@ export function ResetPasswordForm() {
         </Button>
       </form>
     </>
+  );
+}
+
+/* ---------------- Verify email: resend ---------------- */
+
+export function ResendVerificationButton({ email }: { email: string }) {
+  const [state, setState] = React.useState<"idle" | "sending" | "sent">("idle");
+  return (
+    <Button
+      size="lg"
+      className="w-full"
+      disabled={state !== "idle" || !email.includes("@")}
+      onClick={async () => {
+        setState("sending");
+        const res = await resendVerificationAction(email);
+        if (!res.ok) {
+          toast.error(res.error);
+          return setState("idle");
+        }
+        toast.success("Email sent", { description: `Check ${email} for a new link.` });
+        setState("sent");
+      }}
+    >
+      {state === "sending" ? "Sending…" : state === "sent" ? "Email sent" : "Resend email"}
+    </Button>
   );
 }

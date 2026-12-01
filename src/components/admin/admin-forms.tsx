@@ -12,7 +12,8 @@ import { useAction } from "@/components/app/use-action";
 import {
   addStaffAction,
   createInvoiceAction,
-  resetDemoDataAction,
+  loadSampleDataAction,
+  removeSampleDataAction,
   setInvoiceStatusAction,
   updateAdminSettingsAction,
   updateClientSettingAction,
@@ -112,25 +113,31 @@ export function AdminSettingsPanel({ settings }: { settings: AdminSettings }) {
   );
 }
 
-export function ResetDemoButton() {
+export function SampleDataButtons() {
   const [open, setOpen] = React.useState(false);
-  const reset = useAction(resetDemoDataAction, { success: "Demo data reset" });
+  const load = useAction(loadSampleDataAction, {
+    success: (r) => (r.created ? "Sample data loaded" : "Sample data is already loaded"),
+  });
+  const remove = useAction(removeSampleDataAction, { success: "Sample data removed", onSuccess: () => setOpen(false) });
   return (
-    <>
+    <div className="flex flex-wrap gap-2">
+      <Button onClick={() => load.execute()} disabled={load.pending}>
+        <Plus /> {load.pending ? "Loading…" : "Load sample data"}
+      </Button>
       <Button onClick={() => setOpen(true)}>
-        <RotateCcw /> Reset demo data
+        <RotateCcw /> Remove sample data
       </Button>
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}
-        title="Reset all demo data?"
-        description="Every order, comment, client and setting created in this local demo returns to the original seed."
-        confirmLabel="Reset"
+        title="Remove all sample data?"
+        description="Deletes the sample clients, writers, orders, brand profiles and invoices. Your real data isn't touched."
+        confirmLabel="Remove"
         destructive
-        pending={reset.pending}
-        onConfirm={() => reset.execute()}
+        pending={remove.pending}
+        onConfirm={() => remove.execute()}
       />
-    </>
+    </div>
   );
 }
 

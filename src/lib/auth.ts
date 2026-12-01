@@ -1,26 +1,29 @@
 import "server-only";
-import { getSession } from "./data";
+import { getAuth } from "./data";
 import { AuthError } from "./actions/run";
+import type { Role } from "./types";
 
 /**
- * Authorization guards used by every Server Action.
- * Phase 2: the mock session is always signed in as a staff-enabled owner.
- * Phase 3: these read the Supabase session (getUser/getClaims) and roles; RLS enforces the same rules in the DB.
+ * Authorization guards used by every Server Action and route handler.
+ * Identity comes from the verified Supabase JWT (getClaims) plus RLS-scoped
+ * membership/staff rows. RLS enforces the same tenant rules in the database.
  */
 export async function requireUser() {
-  const s = await getSession();
-  if (!s?.user) throw new AuthError("Please sign in to continue");
-  return s;
+  const a = await getAuth();
+  if (!a) throw new AuthError("Please sign in to continue");
+  return a;
 }
 
-export async function requireRole(roles: Array<"owner" | "admin" | "member">) {
-  const s = await requireUser();
-  if (!roles.includes(s.user.role as "owner" | "admin" | "member")) throw new AuthError("You don't have permission to do that");
-  return s;
+/** Caller must be in a workspace with one of these roles. */
+export async function requireRole(roles: Array<Exclude<Role, "viewer">>) {
+  const a = await requireUser();
+  if (!a.org) throw new AuthError("Create a workspace first");
+  if (!roles.includes(a.user.role as Exclude<Role, "viewer">)) throw new AuthError("You don't have permission to do that");
+  return a;
 }
 
 export async function requireStaff() {
-  const s = await requireUser();
-  if (!s.isStaff) throw new AuthError("Staff access only");
-  return s;
+  const a = await requireUser();
+  if (!a.isStaff) throw new AuthError("Staff access only");
+  return a;
 }

@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, Building2, Check, Globe, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
@@ -11,21 +10,29 @@ import { AuthHeading } from "./auth-forms";
 import { CONTENT_TYPES } from "@/lib/catalog";
 import { CONTENT_ICONS } from "@/components/app/order-bits";
 import { cn } from "@/lib/utils";
+import { useAction } from "@/components/app/use-action";
+import { createWorkspaceAction } from "@/lib/actions/client";
 
 const STEPS = ["Workspace", "Content", "Team"];
 
-export function Onboarding() {
+export function Onboarding({ defaultCompany = "", isStaff = false }: { defaultCompany?: string; isStaff?: boolean }) {
   const router = useRouter();
   const [step, setStep] = React.useState(0);
-  const [company, setCompany] = React.useState("");
+  const [company, setCompany] = React.useState(defaultCompany);
+  const [website, setWebsite] = React.useState("");
+  const [industry, setIndustry] = React.useState("agency");
   const [types, setTypes] = React.useState<string[]>(["blog_post", "seo_article"]);
   const [volume, setVolume] = React.useState("10-25k");
   const [invites, setInvites] = React.useState(["", ""]);
 
-  const finish = () => {
-    toast.success("You're all set", { description: "Your workspace is ready." });
-    router.push("/dashboard");
-  };
+  const create = useAction(createWorkspaceAction, {
+    success: (r) => (r.invited ? `Workspace ready. ${r.invited} invite${r.invited === 1 ? "" : "s"} sent.` : "Your workspace is ready"),
+    onSuccess: () => {
+      router.replace("/dashboard");
+      router.refresh();
+    },
+  });
+  const finish = () => create.execute({ name: company.trim(), website: website.trim(), industry, invites: invites.filter((x) => x.includes("@")) });
 
   return (
     <>
@@ -46,12 +53,13 @@ export function Onboarding() {
               <Input id="ob-company" icon={<Building2 />} value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Wavespace" />
             </Field>
             <Field label="Website" htmlFor="ob-site" optional>
-              <Input id="ob-site" icon={<Globe />} placeholder="wavespace.agency" />
+              <Input id="ob-site" icon={<Globe />} placeholder="wavespace.agency" value={website} onChange={(e) => setWebsite(e.target.value)} />
             </Field>
             <Field label="Industry" htmlFor="ob-industry">
               <Select
                 id="ob-industry"
-                defaultValue="agency"
+                value={industry}
+                onValueChange={setIndustry}
                 options={["Agency", "SaaS", "E-commerce", "Healthcare", "Finance", "Other"].map((v) => ({ value: v.toLowerCase(), label: v }))}
               />
             </Field>
@@ -133,11 +141,19 @@ export function Onboarding() {
             Continue <ArrowRight />
           </Button>
         ) : (
-          <Button type="button" variant="primary" size="lg" className="flex-1" onClick={finish}>
-            {invites.some((x) => x.includes("@")) ? "Send invites & finish" : "Skip & finish"}
+          <Button type="button" variant="primary" size="lg" className="flex-1" onClick={finish} disabled={create.pending}>
+            {create.pending ? "Creating workspace…" : invites.some((x) => x.includes("@")) ? "Send invites & finish" : "Skip & finish"}
           </Button>
         )}
       </div>
+      {isStaff && (
+        <p className="mt-6 text-center text-[13px] text-muted-foreground">
+          Staff only?{" "}
+          <a href="/admin" className="font-medium text-foreground underline-offset-4 hover:underline">
+            Skip to the admin area
+          </a>
+        </p>
+      )}
     </>
   );
 }

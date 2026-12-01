@@ -31,7 +31,7 @@ describe("markdownToHtml", () => {
 
 describe("toExcerpt", () => {
   it("strips markdown markers and tags but keeps hyphenated words", async () => {
-    const { toExcerpt } = await import("@/lib/data");
+    const { toExcerpt } = await import("@/lib/data/text");
     const ex = toExcerpt("# Title\n\n- A **12-person** studio\n> Quote <script>x</script>\n1. Two-pass edit");
     expect(ex).toBe("Title A 12-person studio Quote x Two-pass edit");
   });

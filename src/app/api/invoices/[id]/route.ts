@@ -1,4 +1,4 @@
-import { getInvoice, getSession } from "@/lib/data";
+import { getInvoice } from "@/lib/data";
 import { requireUser } from "@/lib/auth";
 import { escapeHtml, htmlDocument } from "@/lib/export";
 import { site } from "@/lib/site";
@@ -6,12 +6,12 @@ import { formatCurrency } from "@/lib/utils";
 
 export async function GET(req: Request, ctx: RouteContext<"/api/invoices/[id]">) {
   const { id } = await ctx.params;
+  let isStaff = false;
   try {
-    await requireUser();
+    ({ isStaff } = await requireUser());
   } catch {
     return new Response("Unauthorized", { status: 401 });
   }
-  const { isStaff } = await getSession();
   const res = await getInvoice(id, { staff: isStaff && new URL(req.url).searchParams.get("scope") === "admin" });
   if (!res) return new Response("Not found", { status: 404 });
   const { invoice: inv, org } = res;

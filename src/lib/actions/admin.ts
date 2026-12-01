@@ -72,6 +72,10 @@ export async function markStaffNotificationsReadAction(ids: string[] | "all") {
   return run(schema, { ids }, (v) => data.markNotificationsRead(v.ids, "staff"), staff);
 }
 
-export async function resetDemoDataAction() {
-  return run(z.object({}), {}, () => data.resetDemoData(), staff);
+export async function loadSampleDataAction() {
+  return run(z.object({}), {}, () => data.loadSampleData(), staff);
+}
+
+export async function removeSampleDataAction() {
+  return run(z.object({}), {}, () => data.removeSampleData(), staff);
 }

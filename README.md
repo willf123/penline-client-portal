@@ -4,6 +4,8 @@ A full-stack SaaS client portal for a content-writing studio. Clients order cont
 
 A portfolio project by **William Fiore**.
 
+**Live demo: https://penline-client-portal.netlify.app** (one click, no sign-up)
+
 ![Client dashboard](public/screens/dashboard.png)
 
 ## Try it
@@ -21,7 +23,7 @@ Demo accounts only see sample data. They can't change their email or password, a
 
 ## Stack
 
-Next.js 16 (App Router, Server Actions, Cache Components, Turbopack) · React 19 · TypeScript (strict) · Tailwind CSS v4 · Radix UI · react-hook-form + zod · Supabase (Auth, Postgres, Row Level Security, Realtime) · Vitest · Netlify (planned)
+Next.js 16 (App Router, Server Actions, Cache Components, Turbopack) · React 19 · TypeScript (strict) · Tailwind CSS v4 · Radix UI · react-hook-form + zod · Supabase (Auth, Postgres, Row Level Security, Realtime) · Vitest · Playwright · Netlify
 
 ## How it's built
 

@@ -9,7 +9,7 @@ Guidance for Claude Code when working in this repository.
 Full-stack SaaS client portal for a content writing business. Clients order content (per-word pricing), track production, review/approve deliverables, and manage brand voice, billing, team and settings. Staff use an admin area to triage orders, assign writers, deliver work and manage clients.
 
 - **Stack:** Next.js 16.4 (App Router, Cache Components, Turbopack) · React 19 · TypeScript (strict) · Tailwind CSS v4 · Radix UI (`radix-ui` unified package) · lucide-react · react-hook-form + zod 4 · recharts · sonner · cmdk · next-themes
-- **Backend:** Supabase (Auth, Postgres + RLS) via `@supabase/ssr` · **Planned:** Netlify deploy
+- **Backend:** Supabase (Auth, Postgres + RLS) via `@supabase/ssr` · **Hosting:** Netlify (live)
 - **Roadmap & decisions:** [PLAN.md](PLAN.md). Update its Progress section when a phase completes.
 - **Brand:** "Penline" is a placeholder, defined only in `src/lib/site.ts`. Credit "William Fiore" in footers and the README.
 
@@ -35,7 +35,8 @@ Live notifications: `components/app/use-live-notifications.ts` subscribes to Rea
 - **Validation:** every string/array/record in `lib/validation` has a max.
 - **Accessibility:** axe (WCAG 2.1 AA) runs in the e2e suite, light and dark; Lighthouse a11y/best-practices/SEO = 100 on `/`. Contrast-safe tokens: light `--primary` is `#d03119` (bright `#ff3b1f` only on the logo/focus ring), dark primary buttons use near-black text, `Avatar` darkens its fill (`legibleFill`), `Progress` takes a `label`. Don't hardcode `text-white` on `bg-primary`; use `text-primary-foreground`.
 
-**Next: Phase 6 (Netlify deploy + retest).** Run `E2E_BASE_URL=https://… npm run test:e2e` against the live site.
+**Phase 6 complete (2026-12-01): live at https://penline-client-portal.netlify.app.** Netlify project `penline-client-portal` (team WillF), Git-connected to `master` (every push deploys), built by Netlify's OpenNext adapter from `netlify.toml`. The repo is linked for the CLI (`.netlify/`, gitignored); use `npx netlify-cli@latest …` (no global install). Env vars live in Netlify (`npx netlify-cli env:list`): the 4 from `.env.local` + `NEXT_PUBLIC_SITE_URL`. `SUPABASE_SECRET_KEY` is a secret, so it's set only for the production/deploy-preview/branch-deploy contexts (`--secret --context …`; secrets can't be set for dev). `NEXT_PUBLIC_*` and the CSP's Supabase origin are baked in at build, so rebuild after changing them (`npx netlify-cli api createSiteBuild` with `{"site_id":…,"body":{"clear_cache":true}}`; pass JSON from Bash, PowerShell 5.1 mangles the quotes). Netlify replaces our HSTS max-age with its own (1 year). Retest live: `E2E_BASE_URL=https://penline-client-portal.netlify.app npm run test:e2e`.
+Supabase Auth must list `https://penline-client-portal.netlify.app/**` in Redirect URLs (user step) for sign-up confirmation and reset emails.
 
 ## Commands
 

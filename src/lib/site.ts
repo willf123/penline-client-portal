@@ -9,7 +9,7 @@ export const site = {
   supportEmail: "support@example.com",
   author: "William Fiore",
   /** Public source repo, shown on the landing page once set (e.g. "https://github.com/<you>/<repo>"). */
-  repoUrl: "",
+  repoUrl: "https://github.com/willf123/penline-client-portal",
   /** Absolute production URL, used for metadata, sitemap and OG tags. */
   url: process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
   year: 2026,

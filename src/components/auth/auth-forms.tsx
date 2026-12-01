@@ -88,6 +88,7 @@ const LINK_ERRORS: Record<string, string> = {
   link: "That link is invalid or has expired. Sign in or request a new one.",
   oauth: "Google sign-in didn’t complete. Please try again.",
   demo: "The demo couldn’t start just now. Please try again in a moment.",
+  demo_busy: "Lots of demo sign-ins from your network just now. Please try again in a few minutes.",
 };
 
 function PasswordInput({ id, invalid, autoComplete, ...rest }: React.InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) {

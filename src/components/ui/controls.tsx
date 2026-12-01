@@ -103,7 +103,7 @@ export function Checkbox({ className, ...props }: React.ComponentProps<typeof Cb
   return (
     <Cb.Root
       className={cn(
-        "inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-border-strong bg-card transition data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-white",
+        "inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-border-strong bg-card transition data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
         className,
       )}
       {...props}

@@ -56,6 +56,17 @@ const orderInput = {
   acceptTerms: true,
 } as const;
 
+/** Every table in the public schema (kept in sync with database.types.ts by the check below). */
+const ALL_TABLES = [
+  "app_settings", "brand_profiles", "comments", "deliverables", "invitations", "invoices", "memberships", "notifications",
+  "order_events", "orders", "organizations", "profiles", "rate_limits", "revision_requests", "staff_members", "support_messages",
+] as const satisfies ReadonlyArray<keyof Database["public"]["Tables"]>;
+// Compile-time: fails if a table is added to the schema but not to ALL_TABLES.
+type Missing = Exclude<keyof Database["public"]["Tables"], (typeof ALL_TABLES)[number]>;
+const allTablesCovered: Missing extends never ? true : Missing = true;
+void allTablesCovered;
+const KEY_COLUMN: Partial<Record<(typeof ALL_TABLES)[number], string>> = { memberships: "org_id", rate_limits: "key" };
+
 let data: typeof import("@/lib/data");
 let clientActions: typeof import("@/lib/actions/client");
 let adminActions: typeof import("@/lib/actions/admin");
@@ -221,14 +232,101 @@ describe("public demo admin isolation", () => {
     expect((sample.data ?? []).length).toBeGreaterThan(0);
     expect((sample.data ?? []).every((o) => o.is_demo)).toBe(true);
   });
+
+  it("can't grant real access: staff rows and invitations it creates are never claimed at sign-in", async () => {
+    const { demoLoginToken } = await import("@/lib/data/demo-accounts");
+    const demo = createSb<Database>(URL_, PUB, opts);
+    await demo.auth.verifyOtp({ token_hash: await demoLoginToken("admin"), type: "magiclink" });
+    acting = demo;
+
+    // A visitor adds their own email as an admin writer, and as a new client's contact (→ owner invitation).
+    const victim = `rls-v-${run}@example.com`;
+    const added = await adminActions.addStaffAction({ name: "Escalation probe", email: victim, role: "admin", specialties: ["blog_post"], capacityWords: 5000 });
+    expect(added.ok).toBe(true);
+    const client = await adminActions.createClientAction({ firstName: "Probe", lastName: run, companyName: `Probe ${run}`, email: victim });
+    expect(client.ok).toBe(true);
+
+    // ...then signs up with that email and confirms it.
+    const { data: created, error } = await admin.auth.admin.createUser({ email: victim, password, email_confirm: true });
+    if (error) throw error;
+    try {
+      const home = await data.afterSignIn(created.user);
+      expect(home).toBe("/onboarding"); // not staff, not a member of anything
+      const staffRow = await admin.from("staff_members").select("user_id, is_demo").eq("email", victim).single();
+      expect(staffRow.data).toEqual({ user_id: null, is_demo: true });
+      expect((await admin.from("memberships").select("org_id").eq("user_id", created.user.id)).data).toEqual([]);
+    } finally {
+      await admin.auth.admin.deleteUser(created.user.id);
+      await admin.from("staff_members").delete().eq("email", victim);
+      if (client.ok) await admin.from("organizations").delete().eq("id", client.data);
+    }
+  });
+
+  it("can't touch real invoices or remove the shared sample data", async () => {
+    await as("A");
+    const funds = await clientActions.addFundsAction({ amountCents: 5_000 });
+    expect(funds.ok).toBe(true);
+    const inv = await admin.from("invoices").select("id").eq("org_id", orgIds[0]).limit(1).single();
+    expect(inv.data).not.toBeNull();
+
+    const { demoLoginToken } = await import("@/lib/data/demo-accounts");
+    const demo = createSb<Database>(URL_, PUB, opts);
+    await demo.auth.verifyOtp({ token_hash: await demoLoginToken("admin"), type: "magiclink" });
+    acting = demo;
+    expect((await adminActions.setInvoiceStatusAction(inv.data!.id, "void")).ok).toBe(false);
+    expect((await admin.from("invoices").select("status").eq("id", inv.data!.id).single()).data?.status).toBe("paid");
+    expect((await adminActions.removeSampleDataAction()).ok).toBe(false);
+    expect((await adminActions.loadSampleDataAction()).ok).toBe(false);
+  });
+});
+
+describe("session revocation", () => {
+  it("a signed-out token still passes getClaims (local JWT check) but getUser rejects it, so writes stop immediately", async () => {
+    const c = createSb<Database>(URL_, PUB, opts);
+    const { data: s, error } = await c.auth.signInWithPassword({ email: users.A.email, password });
+    if (error) throw error;
+    const token = s.session!.access_token;
+    await c.auth.signOut({ scope: "local" });
+
+    const probe = createSb<Database>(URL_, PUB, opts);
+    expect((await probe.auth.getClaims(token)).data?.claims?.sub).toBe(users.A.id); // why reads alone aren't enough
+    expect((await probe.auth.getUser(token)).error).not.toBeNull(); // what guardWrite() relies on
+  });
+});
+
+describe("rate limiting", () => {
+  it("allows up to the limit per window, then blocks", async () => {
+    const key = `test:${run}`;
+    const results = [];
+    for (let i = 0; i < 4; i++) results.push(await data.rateLimit(key, 3, 60));
+    expect(results).toEqual([true, true, true, false]);
+    await admin.from("rate_limits").delete().eq("key", key);
+  });
+
+  it("the counter can't be read, reset or called through the public API", async () => {
+    const a = users.A.client!;
+    expect((await a.from("rate_limits").select("*")).data ?? []).toEqual([]);
+    const call = await a.rpc("rate_limit_hit", { p_key: `test:${run}`, p_limit: 1000, p_window_seconds: 1 });
+    expect(call.error).not.toBeNull();
+  });
 });
 
 describe("public API with the browser key (direct access)", () => {
   it("anonymous users read nothing", async () => {
     const anon = createSb<Database>(URL_, PUB, opts);
-    for (const t of ["orders", "organizations", "profiles", "notifications", "app_settings"] as const) {
+    for (const t of ALL_TABLES) {
       const { data: rows } = await anon.from(t).select("*").limit(5);
-      expect(rows ?? []).toEqual([]);
+      expect(rows ?? [], t).toEqual([]);
+    }
+  });
+
+  it("no table accepts a direct write from a signed-in user", async () => {
+    const a = users.A.client!;
+    for (const t of ALL_TABLES) {
+      const ins = await a.from(t).insert({} as never);
+      expect(ins.error, `insert into ${t}`).not.toBeNull();
+      const del = await a.from(t).delete().not(KEY_COLUMN[t] ?? "id", "is", null).select();
+      expect(del.error !== null || (del.data ?? []).length === 0, `delete from ${t}`).toBe(true);
     }
   });
 

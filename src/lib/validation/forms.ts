@@ -31,18 +31,20 @@ export const profileSchema = z.object({
 export const workspaceSchema = z.object({
   name: z.string().trim().min(2, "Enter your company name").max(80),
   website: optionalText(200),
-  industry: z.string().max(40),
+  industry: z.string().trim().max(40),
   address: optionalText(200),
   instructions: optionalText(2000),
 });
 
-export const notificationPrefsSchema = z.record(z.string().max(40), z.object({ email: z.boolean(), inApp: z.boolean() }));
+export const notificationPrefsSchema = z
+  .record(z.string().max(40), z.object({ email: z.boolean(), inApp: z.boolean() }))
+  .refine((v) => Object.keys(v).length <= 20, "Too many preferences");
 
 export const passwordChangeSchema = z
   .object({
-    current: z.string().min(1, "Enter your current password"),
-    next: z.string().min(12, "Use at least 12 characters").regex(/[a-z]/i, "Include a letter").regex(/\d/, "Include a number"),
-    confirm: z.string(),
+    current: z.string().min(1, "Enter your current password").max(128),
+    next: z.string().min(12, "Use at least 12 characters").max(128, "Too long").regex(/[a-z]/i, "Include a letter").regex(/\d/, "Include a number"),
+    confirm: z.string().max(128),
   })
   .refine((v) => v.next === v.confirm, { message: "Passwords don't match", path: ["confirm"] })
   .refine((v) => v.next !== v.current, { message: "Choose a different password", path: ["next"] });
@@ -112,7 +114,7 @@ export const clientSchema = z
     country: z.string().max(4).default("US"),
     state: optionalText(80),
     postalCode: z.string().trim().max(16).regex(/^[A-Za-z0-9 -]*$/, "Letters, digits and dashes only").default(""),
-    settings: z.record(z.string(), z.boolean()).default({}),
+    settings: z.partialRecord(z.enum(["reminders", "lateFees", "currency", "attachments", "customRate", "discount"]), z.boolean()).default({}),
   })
   .refine((v) => (v.firstName && v.lastName) || v.companyId || v.companyName, {
     message: "Enter first and last name, or a company name",
@@ -149,5 +151,5 @@ export const workspaceCreateSchema = z.object({
   name: z.string().trim().min(2, "Enter your company name").max(80),
   website: z.string().trim().max(200).default(""),
   industry: z.string().trim().max(60).default(""),
-  invites: z.array(z.string().trim().toLowerCase().email("Enter a valid email").or(z.literal(""))).max(20).default([]),
+  invites: z.array(z.string().trim().toLowerCase().max(254).email("Enter a valid email").or(z.literal(""))).max(20).default([]),
 });

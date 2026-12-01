@@ -56,15 +56,15 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
                 </div>
               ))}
             </div>
-            <div className="mt-3 flex items-center gap-3 rounded-lg bg-white p-3.5 text-foreground shadow-pop">
+            <div className="mt-3 flex items-center gap-3 rounded-lg bg-white p-3.5 text-neutral-950 shadow-pop">
               <span className="inline-flex size-9 items-center justify-center rounded-md bg-primary-soft text-primary">
                 <FileCheck2 className="size-[18px]" />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-semibold">The 2027 Guide to Remote Team Rituals</p>
-                <p className="text-xs text-muted-foreground">Blog post · 1,437 words · Ready for review</p>
+                <p className="text-xs text-neutral-500">Blog post · 1,437 words · Ready for review</p>
               </div>
-              <span className="rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-white">Review</span>
+              <span className="rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground">Review</span>
             </div>
           </div>
 

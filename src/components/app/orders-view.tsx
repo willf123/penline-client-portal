@@ -103,7 +103,7 @@ export function OrdersView({ orders, basePath, orgs, people, draggable }: Orders
         <Tabs value={statusParam ? "" : group} onValueChange={(v) => setParam("group", v)}>
           <TabsList className="max-w-full overflow-x-auto">
             {Object.entries(GROUPS).map(([k, g]) => (
-              <TabsTrigger key={k} value={k}>
+              <TabsTrigger key={k} value={k} aria-controls="orders-results">
                 {g.label}
                 <span className="rounded bg-muted px-1.5 text-[11px] tabular-nums text-muted-foreground">{counts[k]}</span>
               </TabsTrigger>
@@ -115,6 +115,8 @@ export function OrdersView({ orders, basePath, orgs, people, draggable }: Orders
             <Input
               icon={<Search />}
               placeholder="Search orders…"
+              name="q"
+              type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               aria-label="Search orders"
@@ -180,15 +182,18 @@ export function OrdersView({ orders, basePath, orgs, people, draggable }: Orders
         </div>
       )}
 
-      {filtered.length === 0 ? (
-        <Card>
-          <EmptyState icon={<FileText />} title="No orders match" description="Try a different search or filter." />
-        </Card>
-      ) : view === "table" ? (
-        <OrdersTable orders={filtered} basePath={basePath} orgs={orgs} people={people} />
-      ) : (
-        <OrdersBoard orders={filtered} basePath={basePath} orgs={orgs} draggable={draggable} />
-      )}
+      {/* The tabs filter this one region (they're not separate panels), so they all point here. */}
+      <div id="orders-results">
+        {filtered.length === 0 ? (
+          <Card>
+            <EmptyState icon={<FileText />} title="No orders match" description="Try a different search or filter." />
+          </Card>
+        ) : view === "table" ? (
+          <OrdersTable orders={filtered} basePath={basePath} orgs={orgs} people={people} />
+        ) : (
+          <OrdersBoard orders={filtered} basePath={basePath} orgs={orgs} draggable={draggable} />
+        )}
+      </div>
     </div>
   );
 }

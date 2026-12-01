@@ -90,7 +90,7 @@ async function CalendarPage(props: PageProps<"/calendar">) {
                 <span
                   className={cn(
                     "inline-flex size-6 items-center justify-center rounded-full text-xs",
-                    key(d) === todayKey ? "bg-primary font-semibold text-white" : inMonth ? "text-foreground" : "text-subtle-foreground",
+                    key(d) === todayKey ? "bg-primary font-semibold text-primary-foreground" : inMonth ? "text-foreground" : "text-subtle-foreground",
                   )}
                 >
                   {format(d, "d")}

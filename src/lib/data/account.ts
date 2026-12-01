@@ -20,14 +20,18 @@ export async function afterSignIn(user: User): Promise<"/dashboard" | "/onboardi
     if (adminEmail && email === adminEmail) {
       const name = String(user.user_metadata?.full_name ?? user.user_metadata?.name ?? "") || email.split("@")[0];
       must(
-        await db.from("staff_members").upsert({ email, name, role: "admin", user_id: user.id, avatar_color: "#ff3b1f" }, { onConflict: "email", ignoreDuplicates: false }),
+        await db
+          .from("staff_members")
+          .upsert({ email, name, role: "admin", user_id: user.id, avatar_color: "#ff3b1f", is_demo: false }, { onConflict: "email", ignoreDuplicates: false }),
         "admin bootstrap",
       );
     } else {
-      must(await db.from("staff_members").update({ user_id: user.id }).eq("email", email).is("user_id", null), "staff link");
+      // Never link a staff row created from the public demo: anyone can add any email there.
+      must(await db.from("staff_members").update({ user_id: user.id }).eq("email", email).is("user_id", null).eq("is_demo", false), "staff link");
     }
 
-    const invites = must(await db.from("invitations").select("*").eq("email", email), "invites read");
+    // Same for invitations into demo workspaces (the demo client and demo admin can create those).
+    const invites = must(await db.from("invitations").select("*, organizations!inner(is_demo)").eq("email", email).eq("organizations.is_demo", false), "invites read");
     if (invites.length) {
       must(
         await db.from("memberships").upsert(

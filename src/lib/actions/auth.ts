@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "../supabase/server";
-import { afterSignIn, demoLoginToken } from "../data";
+import { afterSignIn, demoLoginToken, rateLimit } from "../data";
 import { forgotSchema, resetSchema, signInSchema, signUpSchema } from "../validation/auth";
 import type { ActionResult } from "./run";
 
@@ -16,6 +16,22 @@ async function origin() {
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   return `${proto}://${host}`;
 }
+
+/**
+ * Caller IP for per-IP rate limits. Netlify sets x-nf-client-connection-ip itself
+ * (clients can't spoof it); x-forwarded-for is the fallback for other hosts.
+ */
+async function clientIp() {
+  const h = await headers();
+  return h.get("x-nf-client-connection-ip") ?? h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";
+}
+
+/** Per-IP throttle for auth endpoints: Supabase sees every request coming from our server, so its own per-IP limits can't tell users apart. */
+async function throttled(scope: string, limit: number, windowSeconds: number) {
+  return !(await rateLimit(`${scope}:${await clientIp()}`, limit, windowSeconds));
+}
+
+const SLOW_DOWN: ActionResult<never> = { ok: false, error: "Too many attempts. Wait a few minutes and try again." };
 
 /** Only allow same-site relative paths as post-login destinations (no open redirects). */
 function safeNext(next: unknown) {
@@ -31,6 +47,7 @@ function invalid(err: z.ZodError): ActionResult<never> {
 export async function signInAction(input: unknown, next?: string): Promise<ActionResult<{ redirectTo: string }>> {
   const parsed = signInSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
+  if (await throttled("signin", 20, 300)) return SLOW_DOWN;
   const sb = await createClient();
   const { data, error } = await sb.auth.signInWithPassword(parsed.data);
   if (error || !data.user) {
@@ -44,6 +61,7 @@ export async function signInAction(input: unknown, next?: string): Promise<Actio
 export async function signUpAction(input: unknown): Promise<ActionResult<{ email: string }>> {
   const parsed = signUpSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
+  if (await throttled("signup", 5, 3600)) return SLOW_DOWN;
   const { email, password, name, company } = parsed.data;
   const sb = await createClient();
   const { error } = await sb.auth.signUp({
@@ -59,6 +77,7 @@ export async function signUpAction(input: unknown): Promise<ActionResult<{ email
 export async function magicLinkAction(email: string, next?: string): Promise<ActionResult> {
   const parsed = forgotSchema.safeParse({ email });
   if (!parsed.success) return invalid(parsed.error);
+  if (await throttled("email", 5, 900)) return SLOW_DOWN;
   const sb = await createClient();
   const dest = encodeURIComponent(safeNext(next) ?? "/dashboard");
   const { error } = await sb.auth.signInWithOtp({
@@ -84,6 +103,7 @@ export async function googleSignInAction(next?: string) {
 export async function forgotPasswordAction(input: unknown): Promise<ActionResult> {
   const parsed = forgotSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
+  if (await throttled("email", 5, 900)) return SLOW_DOWN;
   const sb = await createClient();
   const { error } = await sb.auth.resetPasswordForEmail(parsed.data.email, {
     redirectTo: `${await origin()}/auth/callback?next=/reset-password`,
@@ -106,6 +126,7 @@ export async function resetPasswordAction(input: unknown): Promise<ActionResult>
 export async function resendVerificationAction(email: string): Promise<ActionResult> {
   const parsed = forgotSchema.safeParse({ email });
   if (!parsed.success) return invalid(parsed.error);
+  if (await throttled("email", 5, 900)) return SLOW_DOWN;
   const sb = await createClient();
   const { error } = await sb.auth.resend({
     type: "signup",
@@ -119,6 +140,7 @@ export async function resendVerificationAction(email: string): Promise<ActionRes
 /** One-click demo sign-in (no password): verify a server-minted one-time token into a session cookie. */
 export async function demoSignInAction(role: "client" | "admin") {
   if (role !== "client" && role !== "admin") redirect("/");
+  if (await throttled("demo", 10, 600)) redirect("/sign-in?error=demo_busy");
   let ok = false;
   try {
     const tokenHash = await demoLoginToken(role);

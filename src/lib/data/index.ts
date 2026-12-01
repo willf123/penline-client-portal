@@ -6,7 +6,7 @@
  */
 import "server-only";
 
-export { DataError, getAuth, getSession, getRates, type Auth } from "./core";
+export { DataError, getAuth, getSession, getRates, guardWrite, rateLimit, type Auth } from "./core";
 export * from "./reads";
 export * from "./mutations";
 export * from "./admin";

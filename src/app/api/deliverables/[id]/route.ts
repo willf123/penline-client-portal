@@ -1,6 +1,6 @@
 import { getDeliverable } from "@/lib/data";
 import { requireUser } from "@/lib/auth";
-import { htmlDocument, markdownToHtml, safeFilename } from "@/lib/export";
+import { DOCUMENT_HEADERS, htmlDocument, markdownToHtml, safeFilename } from "@/lib/export";
 
 const FORMATS = {
   md: { type: "text/markdown; charset=utf-8", ext: "md" },
@@ -33,8 +33,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/deliverables/[id
     headers: {
       "Content-Type": FORMATS[format].type,
       "Content-Disposition": `${url.searchParams.get("inline") ? "inline" : "attachment"}; filename="${filename}"`,
-      "Cache-Control": "private, no-store",
-      "X-Content-Type-Options": "nosniff",
+      ...DOCUMENT_HEADERS,
     },
   });
 }

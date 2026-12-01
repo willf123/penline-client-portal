@@ -37,6 +37,9 @@ export function Badge({
   );
 }
 
+/** Palette colours are bright; 20% black keeps white initials at WCAG AA contrast (≥ 4.5:1). */
+const legibleFill = (color: string) => `color-mix(in srgb, ${color} 80%, black)`;
+
 export function Avatar({
   name,
   color = "#0a0a0a",
@@ -52,7 +55,7 @@ export function Avatar({
     <span
       aria-hidden
       className={cn("inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold text-white", className)}
-      style={{ width: size, height: size, background: color, fontSize: Math.max(10, size * 0.36) }}
+      style={{ width: size, height: size, background: legibleFill(color), fontSize: Math.max(10, size * 0.36) }}
     >
       {initials(name)}
     </span>
@@ -64,17 +67,29 @@ export function OrgLogo({ name, color, size = 24 }: { name: string; color: strin
     <span
       aria-hidden
       className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white"
-      style={{ width: size, height: size, background: color, fontSize: size * 0.45 }}
+      style={{ width: size, height: size, background: legibleFill(color), fontSize: size * 0.45 }}
     >
       {name[0]}
     </span>
   );
 }
 
-export function Progress({ value, className, tone = "primary" }: { value: number; className?: string; tone?: "primary" | "dark" | "success" }) {
+export function Progress({
+  value,
+  className,
+  tone = "primary",
+  label = "Progress",
+}: {
+  value: number;
+  className?: string;
+  tone?: "primary" | "dark" | "success";
+  /** Accessible name, e.g. "Order progress" (screen readers announce it with the value). */
+  label?: string;
+}) {
   return (
     <div
       role="progressbar"
+      aria-label={label}
       aria-valuenow={value}
       aria-valuemin={0}
       aria-valuemax={100}

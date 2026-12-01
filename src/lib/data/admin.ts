@@ -218,8 +218,11 @@ export async function createInvoice(input: { orgId: string; amountCents: number;
 
 export async function setInvoiceStatus(id: string, status: Invoice["status"]) {
   await requireStaffAuth();
-  if (!isUuid(id)) throw new DataError("Invoice not found", "not_found");
-  const rows = must(await adminDb().from("invoices").update({ status }).eq("id", id).select("id"), "invoice update");
+  // Prove access through RLS first (the demo admin only sees sample invoices).
+  const sb = await userDb();
+  const inv = isUuid(id) ? must(await sb.from("invoices").select("id").eq("id", id).maybeSingle(), "invoice read") : null;
+  if (!inv) throw new DataError("Invoice not found", "not_found");
+  const rows = must(await adminDb().from("invoices").update({ status }).eq("id", inv.id).select("id"), "invoice update");
   if (!rows.length) throw new DataError("Invoice not found", "not_found");
 }
 

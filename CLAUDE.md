@@ -27,7 +27,15 @@ Live notifications: `components/app/use-live-notifications.ts` subscribes to Rea
 
 **Public demo:** "Try it as a client / admin" buttons (`components/landing/demo-buttons.tsx`) call `demoSignInAction(role)`. The server mints a magic-link token with the secret key (`demoLoginToken` in `lib/data/demo-accounts.ts`) and verifies it right away, so the demo accounts have no password. Accounts: `demo.client@example.com` (owner of the "Wavespace" workspace) and `demo.admin@example.com` (staff admin), defined in `lib/data/demo-constants.ts` and mirrored in SQL by `is_demo_user()`. They're created and seeded on the first click (`ensureDemoReady`). Demo isolation (migration 4): demo users see only `is_demo` / sample rows, never real staff, clients or support messages; rows the demo admin creates are tagged `is_demo`; `notifyStaff(n, demo)` routes demo notifications to the demo admin only. Demo accounts can't change their email or password. Staff "Reset demo data" (admin settings) rebuilds everything from `lib/demo/seed.ts`.
 
-**Next: Phase 5 (hardening sweep).**
+**Phase 5 complete (2026-12-01):** hardening sweep. What's in place and must stay true:
+- **Demo can't grant real access:** `afterSignIn` never links an `is_demo` staff row or accepts an invitation into an `is_demo` org (anyone can create those from the public demo). The `ADMIN_EMAIL` bootstrap forces `is_demo: false`. Demo admin can't load/remove sample data (`requireRealStaff` in `demo.ts`), only reset it.
+- **Writes:** `run()` calls `guardWrite(userId)` (core.ts) after the role check: `getUser()` revocation check (a signed-out/deleted user's JWT still passes `getClaims()` for up to 1h) + 60 writes/min/user. Every staff mutation proves access with an RLS read first (incl. `setInvoiceStatus`).
+- **Rate limits:** Postgres fixed window, `rate_limit_hit()` (migration 5, service_role only) via `rateLimit(key, limit, seconds)`. Per IP (`x-nf-client-connection-ip` on Netlify): sign-in 20/5 min, sign-up 5/h, email links 5/15 min, demo 10/10 min (→ `/sign-in?error=demo_busy`). Fails open on DB errors.
+- **Headers:** CSP + HSTS + XFO + nosniff + Referrer-Policy + Permissions-Policy + COOP in `next.config.ts` (`'unsafe-inline'` scripts because nonces would make every page dynamic; no `upgrade-insecure-requests`, it breaks local http prod runs). HTML downloads (deliverables, invoices) also get `DOCUMENT_HEADERS` (sandboxed CSP).
+- **Validation:** every string/array/record in `lib/validation` has a max.
+- **Accessibility:** axe (WCAG 2.1 AA) runs in the e2e suite, light and dark; Lighthouse a11y/best-practices/SEO = 100 on `/`. Contrast-safe tokens: light `--primary` is `#d03119` (bright `#ff3b1f` only on the logo/focus ring), dark primary buttons use near-black text, `Avatar` darkens its fill (`legibleFill`), `Progress` takes a `label`. Don't hardcode `text-white` on `bg-primary`; use `text-primary-foreground`.
+
+**Next: Phase 6 (Netlify deploy + retest).** Run `E2E_BASE_URL=https://… npm run test:e2e` against the live site.
 
 ## Commands
 
@@ -37,6 +45,7 @@ npm run build        # production build — must pass before finishing a phase
 npm run lint         # eslint (flat config)
 npm test             # vitest unit tests (tests/unit): pricing, validation, export
 npm run test:integration  # tests/integration against the LIVE Supabase project: creates throwaway @example.com users/orgs, deletes them after
+npm run test:e2e     # Playwright + axe against `next start -p 3100` (run `npm run build` first) or E2E_BASE_URL; throwaway account per run
 npm run typecheck    # tsc --noEmit
 npx next typegen     # regenerate route types after adding/renaming routes (PageProps/LayoutProps)
 npx supabase <cmd>   # Supabase CLI v3, pinned as a devDependency (config is supabase/config.jsonc)
@@ -45,6 +54,10 @@ npx supabase <cmd>   # Supabase CLI v3, pinned as a devDependency (config is sup
 Run vitest from PowerShell (or any shell whose cwd uses an uppercase `C:`). From Git Bash (`/c/...`) every suite fails with "Cannot read properties of undefined (reading 'config')": the lowercase drive letter makes vitest load twice.
 
 Migrations: `npx supabase migration new <name>`, write SQL, then `npx supabase db push --remote --yes` (the CLI refuses hosted changes in agent mode without `--yes`; ask the user before the first push of a session). Regenerate types after every schema change: `npx supabase gen types --remote --lang typescript --schema public > src/lib/supabase/database.types.ts`.
+
+Type generation on Windows PowerShell 5.1: `Out-File -Encoding utf8NoBOM` doesn't exist and `utf8` writes a BOM, so redirect through cmd: `cmd /c "npx supabase gen types --remote --lang typescript --schema public > src\lib\supabase\database.types.ts 2>nul"`.
+
+E2E gotchas: `next start` must be restarted after a rebuild (Playwright reuses a running server on 3100). Local requests come from `::1`, so global-setup clears the loopback auth/demo throttle keys each run. Fill inputs on freshly navigated pages inside `expect(...).toPass()` (hydration resets controlled inputs), and wait for the Server Action POST before reloading.
 
 Supabase CLI gotcha: always use the project-local CLI (`npm i` installs it). A bare `npx supabase` without the devDependency fails on Windows with "No matching Supabase CLI binary package found for win32-x64", because npx skips the optional platform binary package.
 
@@ -82,7 +95,8 @@ src/
   app/auth/callback  email-link + OAuth landing (code or token_hash) → afterSignIn → redirect
 supabase/migrations  schema, RLS, grants (applied to the hosted project)
 tests/unit/          pricing, validation, export
-tests/integration/   real Supabase: lifecycle, tenant isolation, direct-API denial
+tests/integration/   real Supabase: lifecycle, tenant isolation, direct-API denial (every table), demo escalation, revocation, rate limits
+tests/e2e/           Playwright + axe: public pages/headers, client flow, one-click demo (light + dark a11y)
 ```
 
 **Mutation pattern:** a client component calls `useAction(action, {success, onError})` from `components/app/use-action.ts` (pending state, toasts, fieldErrors). The action runs `run()`: zod validate → authorize → `lib/data` mutation → `refresh()`. Use `useOptimistic` for instant UI (comments, toggles, board drag, notifications). Destructive actions use `ConfirmDialog`, never `window.confirm`.
@@ -113,7 +127,7 @@ tests/integration/   real Supabase: lifecycle, tenant isolation, direct-API deni
 - Secrets go in `.env.local` only (gitignored via `.env*`). `.env.example` is the committed template (un-ignored with `!.env.example`). Never commit keys.
 - Env vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (browser-safe), `SUPABASE_SECRET_KEY` (server only, bypasses RLS, never `NEXT_PUBLIC_`), `ADMIN_EMAIL`, optional `NEXT_PUBLIC_SITE_URL` (email/OAuth redirect base) and `NEXT_PUBLIC_GOOGLE_AUTH=true` (shows the Google button once the provider is enabled).
 - Staff admin account: set in `ADMIN_EMAIL` in `.env.local`. It becomes a staff admin automatically on its first confirmed sign-in (`afterSignIn`). Keep personal emails and the Supabase project ref out of committed files, because the repo is public.
-- Supabase project created 2026-12-01. The URL and both keys (new `sb_publishable_` / `sb_secret_` format) are in `.env.local`, verified 2026-12-01. Auth URL config is done (Site URL `http://localhost:3000`, redirect `http://localhost:3000/**`). Email provider is on, with confirmation required. Google is not enabled yet. Supabase's built-in email sender only delivers to the project team's own addresses and is heavily rate-limited, so real client sign-ups need custom SMTP (e.g. Resend) before launch. `supabase init` is done, and the CLI is logged in and linked (2026-12-01). The project is in us-east-1 on Postgres 17, and 4 migrations are applied (schema+RLS, invoice numbers, service_role grants, demo isolation). Database access works through the login role with no password needed (verified with `npx supabase migration list --remote`). Use `--remote`; `--linked` is deprecated in CLI v3. The user fills in the keys themselves; never ask them to paste keys in chat. The CLI link (`npx supabase login` + `npx supabase link`) must be run by the user because it's interactive.
+- Supabase project created 2026-12-01. The URL and both keys (new `sb_publishable_` / `sb_secret_` format) are in `.env.local`, verified 2026-12-01. Auth URL config is done (Site URL `http://localhost:3000`, redirect `http://localhost:3000/**`). Email provider is on, with confirmation required. Google is not enabled yet. Supabase's built-in email sender only delivers to the project team's own addresses and is heavily rate-limited, so real client sign-ups need custom SMTP (e.g. Resend) before launch. `supabase init` is done, and the CLI is logged in and linked (2026-12-01). The project is in us-east-1 on Postgres 17, and 5 migrations are applied (schema+RLS, invoice numbers, service_role grants, demo isolation, rate limits). Database access works through the login role with no password needed (verified with `npx supabase migration list --remote`). Use `--remote`; `--linked` is deprecated in CLI v3. The user fills in the keys themselves; never ask them to paste keys in chat. The CLI link (`npx supabase login` + `npx supabase link`) must be run by the user because it's interactive.
 - The repo will be public: scan for secrets before every push. Commit or push only when asked.
 
 ## Maintaining this file

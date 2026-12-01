@@ -1,6 +1,14 @@
 import "server-only";
 import { STATUSES } from "../catalog";
-import { adminDb, getAuth, must, requireStaffAuth } from "./core";
+import { DataError, adminDb, must, requireStaffAuth } from "./core";
+import { isDemoEmail } from "./demo-constants";
+
+/** The shared demo admin may reset the demo, but not load/remove sample data for everyone. */
+async function requireRealStaff() {
+  const a = await requireStaffAuth();
+  if (isDemoEmail(a.email)) throw new DataError("Not available in the demo. Use “Reset demo data” instead.", "forbidden");
+  return a;
+}
 import { toExcerpt } from "./text";
 
 /**
@@ -12,8 +20,7 @@ import { toExcerpt } from "./text";
  *  - sample orders, brand profiles and invoices in YOUR workspace (if you have one)
  */
 export async function loadSampleData() {
-  await requireStaffAuth();
-  const a = (await getAuth())!;
+  const a = await requireRealStaff();
   const existing = must(await adminDb().from("organizations").select("id").eq("is_demo", true).limit(1), "demo check");
   if (existing.length) return { created: false };
   await seedSampleData(a.org?.id ?? null);
@@ -190,7 +197,7 @@ export async function seedSampleData(ownOrgId: string | null) {
 }
 
 export async function removeSampleData() {
-  await requireStaffAuth();
+  await requireRealStaff();
   await wipeSampleData();
 }
 

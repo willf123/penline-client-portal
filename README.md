@@ -38,7 +38,9 @@ Browser ──(publishable key, read-only)──▶ Postgres (RLS decides every 
 - **Realtime notifications.** Supabase Realtime pushes new notification rows (RLS-filtered) to the browser as toasts.
 - **Auth.** Password and magic-link sign-in, sign-up with email confirmation, password reset, invitations and roles. The demo uses passwordless sign-in: the server mints and verifies a one-time token.
 - **Demo isolation.** Demo accounts see only sample rows. This is enforced in SQL, not only in the UI.
-- **Tested against the real database.** Integration tests run the full order lifecycle and try to read and write across tenants, both through the app and the raw API. Every cross-tenant attempt fails.
+- **Hardened.** Revoked sessions stop writing immediately, auth endpoints and writes are rate-limited in Postgres (works across serverless instances), and every response carries a Content Security Policy and the standard security headers. Accounts created from the public demo can never be turned into real staff access.
+- **Tested against the real database.** Integration tests run the full order lifecycle and try to read and write across tenants, both through the app and the raw API, on every table. Every cross-tenant attempt fails.
+- **Tested in a real browser.** Playwright runs the client journey and the one-click demo against a production build, with automated WCAG 2.1 AA checks (axe) in light and dark mode. Lighthouse scores 100 for accessibility, best practices and SEO.
 
 ## Getting started
 
@@ -50,6 +52,7 @@ npm run lint
 npm run typecheck
 npm test                   # unit tests: pricing, validation, export
 npm run test:integration   # data layer + RLS tests against your Supabase project
+npm run test:e2e           # Playwright + axe against a production build (run `npm run build` first)
 ```
 
 ### Setup
@@ -76,7 +79,7 @@ src/
   lib/validation        zod schemas shared by client and server
   proxy.ts              session refresh + route gating
 supabase/migrations     schema, RLS policies, grants, demo isolation
-tests/                  unit + integration (live Supabase)
+tests/                  unit · integration (live Supabase) · e2e (Playwright + axe)
 ```
 
 The brand name is a placeholder, set in `src/lib/site.ts`. Roadmap and decisions are in [PLAN.md](PLAN.md).

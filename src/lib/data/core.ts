@@ -32,10 +32,40 @@ import type {
 export class DataError extends Error {
   constructor(
     message: string,
-    public code: "not_found" | "forbidden" | "invalid_state" | "conflict" = "invalid_state",
+    public code: "not_found" | "forbidden" | "invalid_state" | "conflict" | "rate_limited" = "invalid_state",
   ) {
     super(message);
   }
+}
+
+/**
+ * Fixed-window rate limit shared across server instances (Postgres function
+ * rate_limit_hit, service_role only). Returns false when over the limit.
+ * Fails open on a database error: rate limiting must never take the app down.
+ */
+export async function rateLimit(key: string, limit: number, windowSeconds: number) {
+  const { data, error } = await adminClient().rpc("rate_limit_hit", { p_key: key, p_limit: limit, p_window_seconds: windowSeconds });
+  if (error) {
+    console.error("rate limit check failed", error.message);
+    return true;
+  }
+  return data;
+}
+
+/**
+ * Gate for every write (run() calls it after the role check):
+ *  - Revocation: getClaims() trusts any unexpired JWT, so a signed-out or deleted
+ *    user's token would keep working for up to an hour. getUser() asks the auth
+ *    server, which rejects ended sessions and deleted users immediately.
+ *  - Throttle: 60 writes per user per minute.
+ */
+export async function guardWrite(userId: string) {
+  const [session, allowed] = await Promise.all([
+    userDb().then((sb) => sb.auth.getUser()),
+    rateLimit(`write:${userId}`, 60, 60),
+  ]);
+  if (session.error || session.data.user?.id !== userId) throw new DataError("Your session has ended. Please sign in again.", "forbidden");
+  if (!allowed) throw new DataError("You're going a bit fast. Wait a moment and try again.", "rate_limited");
 }
 
 /** Throw on unexpected database errors (bugs/outages surface to the error boundary). */

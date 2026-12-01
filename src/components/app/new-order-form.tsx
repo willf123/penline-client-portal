@@ -519,8 +519,8 @@ export function NewOrderForm({
               <dt className="font-semibold">Total</dt>
               <dd className="text-xl font-semibold tabular-nums">{formatCurrency(q.totalCents)}</dd>
             </div>
-            <p className="text-right text-xs text-muted-foreground">${(q.effectiveRateCents / 100).toFixed(3)} effective per word</p>
           </dl>
+          <p className="mt-2 text-right text-xs text-muted-foreground">${(q.effectiveRateCents / 100).toFixed(3)} effective per word</p>
         </Card>
       </aside>
     </form>

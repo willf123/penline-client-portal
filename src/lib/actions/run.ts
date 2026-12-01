@@ -1,7 +1,7 @@
 import "server-only";
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { DataError } from "../data";
+import { DataError, getAuth, guardWrite } from "../data";
 
 export type ActionResult<T = undefined> =
   | { ok: true; data: T }
@@ -29,6 +29,8 @@ export async function run<S extends z.ZodType, R>(
   }
   try {
     await opts.authorize?.();
+    const who = await getAuth();
+    if (who) await guardWrite(who.userId);
     const data = await fn(parsed.data);
     refresh();
     return { ok: true, data };

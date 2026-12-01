@@ -9,7 +9,7 @@ import { useShell } from "./shell-context";
 import { useLiveNotifications } from "./use-live-notifications";
 import { Avatar, Kbd } from "@/components/ui/misc";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Popover, PopoverContent, PopoverTrigger } from "@/components/ui/overlay";
-import { cn } from "@/lib/utils";
+import { cn, initials } from "@/lib/utils";
 import type { Notification } from "@/lib/types";
 import { markNotificationsReadAction } from "@/lib/actions/client";
 import { markStaffNotificationsReadAction } from "@/lib/actions/admin";
@@ -125,7 +125,7 @@ function UserMenu() {
   const { theme, setTheme } = useTheme();
   return (
     <Menu>
-      <MenuTrigger aria-label="Account menu" className="rounded-full transition hover:opacity-90 focus-visible:outline-offset-2">
+      <MenuTrigger aria-label={`Account menu, ${initials(user.name)}`} className="rounded-full transition hover:opacity-90 focus-visible:outline-offset-2">
         <Avatar name={user.name} color={user.avatarColor} size={36} />
       </MenuTrigger>
       <MenuContent className="w-60">

@@ -58,6 +58,17 @@ export function markdownToHtml(md: string) {
   return out.join("\n");
 }
 
+/**
+ * Headers for HTML documents we serve from our own origin (deliverables, invoices).
+ * Defense in depth on top of escaping: no scripts, no network, and a sandboxed
+ * (opaque) origin so the page can never read the app's cookies or storage.
+ */
+export const DOCUMENT_HEADERS = {
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox allow-modals",
+  "X-Content-Type-Options": "nosniff",
+  "Cache-Control": "private, no-store",
+} as const;
+
 export function htmlDocument(title: string, body: string) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title>
 <style>body{font:16px/1.65 -apple-system,Segoe UI,Inter,sans-serif;max-width:720px;margin:48px auto;padding:0 24px;color:#0a0a0a}h1{font-size:30px;line-height:1.2}h2{margin-top:2em}blockquote{border-left:3px solid #ff3b1f;margin:1.5em 0;padding-left:16px;color:#555}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #eee;text-align:left}@media print{body{margin:0}}</style></head><body>${body}</body></html>`;

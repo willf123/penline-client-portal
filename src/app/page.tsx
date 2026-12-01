@@ -132,7 +132,8 @@ export default function LandingPage() {
                   alt={`${site.name} client dashboard showing active orders, deadlines and words delivered`}
                   width={1783}
                   height={1035}
-                  priority
+                  preload
+                  sizes="(min-width: 1024px) 1024px, 100vw"
                   className="rounded-lg border border-border"
                 />
               </div>
@@ -198,7 +199,7 @@ export default function LandingPage() {
             {SHOWCASE.map((s) => (
               <figure key={s.src} className="overflow-hidden rounded-lg border border-border bg-card shadow-card">
                 <div className="border-b border-border bg-muted/40 p-2">
-                  <Image src={s.src} alt={`${s.title} screenshot`} width={1783} height={1035} className="rounded-md border border-border" />
+                  <Image src={s.src} alt={`${s.title} screenshot`} width={1783} height={1035} sizes="(min-width: 1024px) 360px, 100vw" className="rounded-md border border-border" />
                 </div>
                 <figcaption className="p-5">
                   <p className="text-[14px] font-semibold">{s.title}</p>
@@ -377,7 +378,7 @@ export default function LandingPage() {
             description: site.description,
             url: site.url,
             author: { "@type": "Person", name: site.author },
-          }),
+          }).replace(/</g, "\\u003c"),
         }}
       />
     </div>

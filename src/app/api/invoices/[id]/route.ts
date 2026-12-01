@@ -1,6 +1,6 @@
 import { getInvoice } from "@/lib/data";
 import { requireUser } from "@/lib/auth";
-import { escapeHtml, htmlDocument } from "@/lib/export";
+import { DOCUMENT_HEADERS, escapeHtml, htmlDocument } from "@/lib/export";
 import { site } from "@/lib/site";
 import { formatCurrency } from "@/lib/utils";
 
@@ -24,6 +24,6 @@ export async function GET(req: Request, ctx: RouteContext<"/api/invoices/[id]">)
     <tr><th>Description</th><td>Content writing services</td></tr><tr><th>Amount</th><td><strong>${formatCurrency(inv.amountCents)}</strong></td></tr></table>
     <p style="margin-top:40px;color:#888;font-size:13px">Mock invoice — payments are not yet connected. Use your browser's Print → Save as PDF.</p>`;
   return new Response(htmlDocument(`Invoice ${inv.number}`, body), {
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
+    headers: { "Content-Type": "text/html; charset=utf-8", ...DOCUMENT_HEADERS },
   });
 }
